@@ -13,8 +13,11 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.SideEffect
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import com.example.contactexplorer.ui.navigation.ContactExplorerNavHost
 import com.example.contactexplorer.ui.theme.ContactExplorerTheme
 
@@ -25,32 +28,45 @@ class MainActivity : ComponentActivity() {
         val splashScreen = installSplashScreen()
 
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         // Fluid transition: animated icon scales up and fades as the app surface reveals
         splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
-            val iconView = splashScreenViewProvider.iconView
-            val splashView = splashScreenViewProvider.view
+            runCatching {
+                val iconView = splashScreenViewProvider.iconView
+                val splashView = splashScreenViewProvider.view
 
-            iconView.animate()
-                .scaleX(1.15f)
-                .scaleY(1.15f)
-                .alpha(0f)
-                .setDuration(350L)
-                .setInterpolator(AccelerateInterpolator())
-                .start()
+                iconView?.animate()
+                    ?.scaleX(1.15f)
+                    ?.scaleY(1.15f)
+                    ?.alpha(0f)
+                    ?.setDuration(350L)
+                    ?.setInterpolator(AccelerateInterpolator())
+                    ?.start()
 
-            splashView.animate()
-                .alpha(0f)
-                .setDuration(350L)
-                .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    splashScreenViewProvider.remove()
-                }
-                .start()
+                splashView.animate()
+                    .alpha(0f)
+                    .setDuration(350L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        runCatching { splashScreenViewProvider.remove() }
+                    }
+                    .start()
+            }.onFailure {
+                runCatching { splashScreenViewProvider.remove() }
+            }
         }
 
         setContent {
-            ContactExplorerTheme(themeMode = vm.themeMode) {
+            val activeTheme = vm.themeMode
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                val useDarkSystemIcons = !activeTheme.isDark
+                controller.isAppearanceLightStatusBars = useDarkSystemIcons
+                controller.isAppearanceLightNavigationBars = useDarkSystemIcons
+            }
+
+            ContactExplorerTheme(themeMode = activeTheme) {
                 ContactExplorerNavHost(vm = vm)
             }
         }

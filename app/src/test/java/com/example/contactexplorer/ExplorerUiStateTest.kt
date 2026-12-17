@@ -60,6 +60,13 @@ class ExplorerUiStateTest {
 
         assertEquals(ThemePreset.EMERALD, state.themePreset)
         assertEquals(FilterMode.FAVORITES, state.activeFilter)
+
+        val pitchBlackState = state.copy(themePreset = ThemePreset.PITCH_BLACK)
+        assertEquals(ThemePreset.PITCH_BLACK, pitchBlackState.themePreset)
+        assertEquals(ThemeMode.PITCH_BLACK, ThemePreset.PITCH_BLACK.toThemeMode())
+        assertEquals(ThemePreset.PITCH_BLACK, ThemePreset.fromThemeMode(ThemeMode.PITCH_BLACK))
+        assertEquals(ThemeMode.PITCH_BLACK, ThemeMode.fromString("BLACK"))
+        assertEquals(ThemeMode.PITCH_BLACK, ThemeMode.fromString("PITCH_BLACK"))
     }
 
     @Test

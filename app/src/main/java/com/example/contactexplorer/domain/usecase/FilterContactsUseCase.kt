@@ -42,6 +42,7 @@ class FilterContactsUseCase {
                     memberships.any { it.contactId == contact.id && it.groupId == selectedGroupId }
                 }
             }
+            FilterMode.KEYPAD, FilterMode.TOOLS -> contacts
         }
 
         // Step 2: Search Query Matching (Name, Phone, Email, Company, Notes)

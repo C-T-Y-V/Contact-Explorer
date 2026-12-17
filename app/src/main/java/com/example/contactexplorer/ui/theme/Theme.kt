@@ -13,7 +13,7 @@ import com.example.contactexplorer.feature.appearance.ContactExplorerTheme as En
 
 @Composable
 fun ContactExplorerTheme(
-    themeMode: ThemeMode = ThemeMode.OBSIDIAN_NEON,
+    themeMode: ThemeMode = ThemeMode.ROYAL_HAVELI,
     content: @Composable () -> Unit
 ) {
     EngineTheme(themeMode = themeMode, content = content)

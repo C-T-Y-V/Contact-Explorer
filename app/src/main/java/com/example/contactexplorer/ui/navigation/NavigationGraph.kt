@@ -7,7 +7,17 @@
 
 package com.example.contactexplorer.ui.navigation
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -15,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -25,8 +36,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -48,9 +61,13 @@ import com.example.contactexplorer.plugins.NavigationFeaturesPlugin
 import com.example.contactexplorer.plugins.SearchFeaturePlugin
 import com.example.contactexplorer.ui.components.ContactFormDialog
 import com.example.contactexplorer.ui.components.EmptyState
+import com.example.contactexplorer.ui.screens.BlockedNumbersScreen
+import com.example.contactexplorer.ui.screens.CallAnalyticsScreen
+import com.example.contactexplorer.ui.screens.CallRemindersScreen
 import com.example.contactexplorer.ui.screens.ContactDetailsScreen
 import com.example.contactexplorer.ui.screens.ContactListScreen
 import com.example.contactexplorer.ui.screens.ExportVaultScreen
+import com.example.contactexplorer.ui.screens.RecordingsScreen
 import com.example.contactexplorer.ui.screens.SettingsScreen
 
 object Destinations {
@@ -58,6 +75,10 @@ object Destinations {
     const val CONTACT_DETAILS = "contact_details/{contactId}"
     const val EXPORT_VAULT = "export_vault"
     const val SETTINGS = "settings"
+    const val RECORDINGS = "recordings"
+    const val CALL_ANALYTICS = "call_analytics"
+    const val CALL_REMINDERS = "call_reminders"
+    const val BLOCKED_NUMBERS = "blocked_numbers"
     const val FEATURE = "feature/{featureId}"
 
     fun contactDetails(contactId: String) = "contact_details/$contactId"
@@ -75,6 +96,31 @@ fun ContactExplorerNavHost(
     var showContactForm by rememberSaveable { mutableStateOf(false) }
     val editContact = editContactId?.let { id -> vm.contacts.find { it.id == id } }
 
+    var pendingCallNumber by rememberSaveable { mutableStateOf<String?>(null) }
+    val callPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        vm.refresh()
+        pendingCallNumber?.let { number ->
+            vm.launchCall(number)
+            pendingCallNumber = null
+        }
+    }
+    val requestCallNumber: (String) -> Unit = { rawNumber ->
+        val clean = rawNumber.trim()
+        if (clean.isNotBlank()) {
+            if (vm.canCallPhone) {
+                vm.launchCall(clean)
+            } else {
+                pendingCallNumber = clean
+                callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+            }
+        }
+    }
+    val navigateSingleTop: (String) -> Unit = { route ->
+        navController.navigate(route) { launchSingleTop = true }
+    }
+
     val builtInPlugins = remember(vm, vm.themeMode) {
         listOf(
             CoreServicesPlugin(),
@@ -87,14 +133,17 @@ fun ContactExplorerNavHost(
                 vm = vm,
                 onAddTagToContacts = { /* tag management */ },
                 onAssignTag = vm::addTagToContacts,
-                onImportCsv = { navController.navigate(Destinations.EXPORT_VAULT) },
-                onImportVcf = { navController.navigate(Destinations.EXPORT_VAULT) },
-                onExportCsv = { navController.navigate(Destinations.EXPORT_VAULT) },
-                onExportVcf = { navController.navigate(Destinations.EXPORT_VAULT) },
+                onImportCsv = { navigateSingleTop(Destinations.EXPORT_VAULT) },
+                onImportVcf = { navigateSingleTop(Destinations.EXPORT_VAULT) },
+                onExportCsv = { navigateSingleTop(Destinations.EXPORT_VAULT) },
+                onExportVcf = { navigateSingleTop(Destinations.EXPORT_VAULT) },
                 onDeleteContacts = { ids -> vm.deleteContacts(ids) },
                 onShareContacts = { /* share handled in screen */ },
-                onOpenExportDialog = { navController.navigate(Destinations.EXPORT_VAULT) },
-                onOpenKeepDataDialog = { navController.navigate(Destinations.EXPORT_VAULT) },
+                onOpenExportDialog = { navigateSingleTop(Destinations.EXPORT_VAULT) },
+                onOpenKeepDataDialog = { navigateSingleTop(Destinations.EXPORT_VAULT) },
+                onOpenContactDetails = { contactId ->
+                    navigateSingleTop(Destinations.contactDetails(contactId))
+                },
             ),
         )
     }
@@ -122,7 +171,11 @@ fun ContactExplorerNavHost(
     NavHost(
         navController = navController,
         startDestination = Destinations.CONTACT_LIST,
-        modifier = modifier
+        modifier = modifier,
+        enterTransition = { fadeIn(tween(200)) + slideInHorizontally(tween(200)) { it / 16 } },
+        exitTransition = { fadeOut(tween(150)) },
+        popEnterTransition = { fadeIn(tween(200)) },
+        popExitTransition = { fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { it / 16 } },
     ) {
         composable(Destinations.CONTACT_LIST) {
             ContactListScreen(
@@ -130,17 +183,17 @@ fun ContactExplorerNavHost(
                 activeFeatureIds = vm.enabledFeatureIds,
                 registeredFeatures = allFeatures,
                 onNavigateToDetails = { contactId ->
-                    navController.navigate(Destinations.contactDetails(contactId))
+                    navigateSingleTop(Destinations.contactDetails(contactId))
                 },
-                onNavigateToExport = {
-                    navController.navigate(Destinations.EXPORT_VAULT)
-                },
-                onNavigateToSettings = {
-                    navController.navigate(Destinations.SETTINGS)
-                },
+                onNavigateToExport = { navigateSingleTop(Destinations.EXPORT_VAULT) },
+                onNavigateToSettings = { navigateSingleTop(Destinations.SETTINGS) },
                 onNavigateToFeature = { featureId ->
-                    navController.navigate(Destinations.feature(featureId))
-                }
+                    navigateSingleTop(Destinations.feature(featureId))
+                },
+                onNavigateToRecordings = { navigateSingleTop(Destinations.RECORDINGS) },
+                onNavigateToAnalytics = { navigateSingleTop(Destinations.CALL_ANALYTICS) },
+                onNavigateToReminders = { navigateSingleTop(Destinations.CALL_REMINDERS) },
+                onNavigateToBlockedNumbers = { navigateSingleTop(Destinations.BLOCKED_NUMBERS) },
             )
         }
 
@@ -157,6 +210,33 @@ fun ContactExplorerNavHost(
                     editContactId = contact.id
                     showContactForm = true
                 }
+            )
+        }
+
+        composable(Destinations.RECORDINGS) {
+            RecordingsScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Destinations.CALL_ANALYTICS) {
+            CallAnalyticsScreen(
+                callLogs = vm.callLogs,
+                onCallNumber = requestCallNumber,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Destinations.CALL_REMINDERS) {
+            CallRemindersScreen(
+                onCallNumber = requestCallNumber,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Destinations.BLOCKED_NUMBERS) {
+            BlockedNumbersScreen(
+                onBack = { navController.popBackStack() }
             )
         }
 
@@ -187,7 +267,19 @@ fun ContactExplorerNavHost(
                 Scaffold(
                     topBar = {
                         TopAppBar(
-                            title = { Text(screen.label, fontWeight = FontWeight.SemiBold) },
+                            title = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = screen.icon,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(screen.label, fontWeight = FontWeight.SemiBold)
+                                }
+                            },
                             navigationIcon = {
                                 IconButton(onClick = { navController.popBackStack() }) {
                                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

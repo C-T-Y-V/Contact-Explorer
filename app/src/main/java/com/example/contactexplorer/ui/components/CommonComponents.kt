@@ -65,8 +65,12 @@ import androidx.compose.ui.unit.dp
 import com.example.contactexplorer.data.Contact
 import com.example.contactexplorer.data.ContactGroup
 import com.example.contactexplorer.data.ContactTag
+import com.example.contactexplorer.feature.appearance.avatarColorsFor
+import com.example.contactexplorer.feature.appearance.explorerColors
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.HorizontalDivider
 
-enum class Section { ALL, FAVORITES, RECENT, GROUPS }
+enum class Section { ALL, FAVORITES, RECENT, GROUPS, KEYPAD, TOOLS }
 
 enum class SortMode(val title: String) {
     RELEVANCE("Best match"),
@@ -84,8 +88,14 @@ data class GroupDialogState(
 ) : java.io.Serializable
 
 @Composable
-fun Avatar(name: String, size: Dp = 44.dp) {
-    Surface(Modifier.size(size), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+fun Avatar(name: String, size: Dp = 46.dp) {
+    val (bg, fg) = MaterialTheme.explorerColors.avatarColorsFor(name)
+    Surface(
+        Modifier.size(size),
+        shape = CircleShape,
+        color = bg,
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.14f))
+    ) {
         Box(contentAlignment = Alignment.Center) {
             val initials = name.trim().split(Regex("\\s+"))
                 .take(2)
@@ -94,7 +104,8 @@ fun Avatar(name: String, size: Dp = 44.dp) {
                 .ifBlank { "?" }
             Text(
                 text = initials,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = fg,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -111,18 +122,32 @@ fun EmptyState(
     Column(
         Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(Icons.Default.Contacts, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(16.dp))
+        Surface(
+            modifier = Modifier.size(80.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Contacts, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
         if (action != null && actionLabel != null) {
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = action) { Text(actionLabel) }
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = action, shape = RoundedCornerShape(16.dp)) { Text(actionLabel) }
         }
     }
 }
@@ -313,6 +338,81 @@ fun UngroupedCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+fun FavoritesGroupCard(
+    count: Int,
+    previewNames: List<String> = emptyList(),
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .combinedClickable(onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        ),
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(46.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Favorites",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(2.dp))
+                val subtitle = if (previewNames.isNotEmpty()) {
+                    "$count contacts • ${previewNames.joinToString(", ")}"
+                } else {
+                    "$count favorite contacts"
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .rotate(180f)
+                    .size(20.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 fun ContactRow(
     contact: Contact,
     selected: Boolean,
@@ -322,62 +422,94 @@ fun ContactRow(
     onFavorite: () -> Unit,
     onCall: () -> Unit
 ) {
-    Card(
-        Modifier
+    val emerald = MaterialTheme.explorerColors.callEmerald
+    Surface(
+        modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f) else Color.Transparent,
+        shape = RoundedCornerShape(18.dp),
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (selected) {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    color = Color(0xFF4C8DF6)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+        Column {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (selected) {
+                    Surface(
+                        modifier = Modifier.size(46.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Avatar(contact.name, size = 46.dp)
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        contact.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        listOf(contact.company, contact.phone)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · ")
+                            .ifBlank { contact.email.ifBlank { "No phone or email" } },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!selected) {
+                    Spacer(Modifier.width(8.dp))
+                    if (contact.phone.isNotBlank()) {
+                        Surface(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(onClick = onCall),
+                            shape = CircleShape,
+                            color = emerald.copy(alpha = 0.14f),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Call,
+                                    contentDescription = "Call ${contact.name}",
+                                    tint = emerald,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    IconButton(onClick = onFavorite) {
                         Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Selected",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
+                            if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            if (favorite) "Remove favorite" else "Add favorite",
+                            tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
-            } else {
-                Avatar(contact.name)
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    contact.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    listOf(contact.company, contact.phone).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { contact.email.ifBlank { "No phone or email" } },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (!selected) {
-                if (contact.phone.isNotBlank()) {
-                    IconButton(onClick = onCall) { Icon(Icons.Default.Call, "Call ${contact.name}") }
-                }
-                IconButton(onClick = onFavorite) {
-                    Icon(
-                        if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        if (favorite) "Remove favorite" else "Add favorite",
-                        tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 74.dp, end = 12.dp),
+                thickness = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
         }
     }
 }
@@ -393,22 +525,30 @@ fun ContactTile(
     onFavorite: () -> Unit,
     onCall: () -> Unit
 ) {
+    val emerald = MaterialTheme.explorerColors.callEmerald
     Card(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        ),
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
-        Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (!selected) {
                     IconButton(onClick = onFavorite, modifier = Modifier.size(32.dp)) {
                         Icon(
                             if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             "Toggle favorite",
-                            tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 } else {
@@ -417,24 +557,25 @@ fun ContactTile(
             }
             if (selected) {
                 Surface(
-                    modifier = Modifier.size(52.dp),
+                    modifier = Modifier.size(54.dp),
                     shape = CircleShape,
-                    color = Color(0xFF4C8DF6)
+                    color = MaterialTheme.colorScheme.primary
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Selected",
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp)
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
             } else {
-                Avatar(contact.name, 52.dp)
+                Avatar(contact.name, 54.dp)
             }
             Spacer(Modifier.height(12.dp))
-            Text(contact.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(contact.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
             Text(
                 contact.company.ifBlank { contact.phone.ifBlank { contact.email.ifBlank { "Contact" } } },
                 style = MaterialTheme.typography.bodySmall,
@@ -443,10 +584,11 @@ fun ContactTile(
                 overflow = TextOverflow.Ellipsis
             )
             if (!selected && contact.phone.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
                 TextButton(onClick = onCall) {
-                    Icon(Icons.Default.Call, null)
+                    Icon(Icons.Default.Call, null, tint = emerald, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Call")
+                    Text("Call", color = emerald)
                 }
             }
         }

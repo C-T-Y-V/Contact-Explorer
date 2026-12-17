@@ -17,11 +17,13 @@ import com.example.contactexplorer.data.ContactDraft
 @Composable
 fun ContactForm(
     contact: Contact?,
+    initialPhoneNumber: String? = null,
     onDismiss: () -> Unit,
     onSave: (ContactDraft) -> Unit
 ) {
     ContactFormDialog(
         contact = contact,
+        initialPhoneNumber = initialPhoneNumber,
         onDismiss = onDismiss,
         onSave = onSave
     )

@@ -15,6 +15,8 @@ import com.example.contactexplorer.data.ContactTag
 import com.example.contactexplorer.data.ContactTagAssignment
 import com.example.contactexplorer.data.DeletedContact
 import com.example.contactexplorer.data.SmartGroupRule
+import com.example.contactexplorer.feature.calling.SpeedDialEntry
+import com.example.contactexplorer.feature.calling.TelephonyCallRecord
 
 /**
  * Single atomic UI state for Contact Explorer Enterprise.
@@ -48,6 +50,11 @@ data class ExplorerUiState(
     val hasContactsPermission: Boolean = false,
     val canWriteContacts: Boolean = false,
     val canCallPhone: Boolean = false,
+    val hasCallLogPermission: Boolean = false,
+    val canRecordAudio: Boolean = false,
+    val canPostNotifications: Boolean = true,
+    val callLogs: List<TelephonyCallRecord> = emptyList(),
+    val speedDials: Map<Int, SpeedDialEntry> = emptyMap(),
     val enabledFeatureIds: Set<String> = emptySet(),
     val themeMode: ThemeMode = ThemeMode.OBSIDIAN_NEON
 ) {

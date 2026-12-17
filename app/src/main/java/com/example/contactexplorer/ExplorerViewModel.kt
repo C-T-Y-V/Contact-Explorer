@@ -36,6 +36,10 @@ import com.example.contactexplorer.data.SmartGroupRule
 import com.example.contactexplorer.data.VaultData
 import com.example.contactexplorer.feature.appearance.ThemePreferences
 import com.example.contactexplorer.feature.calling.CallingDispatcher
+import com.example.contactexplorer.feature.calling.SpeedDialEntry
+import com.example.contactexplorer.feature.calling.SpeedDialRepository
+import com.example.contactexplorer.feature.calling.TelephonyCallLogRepository
+import com.example.contactexplorer.feature.calling.TelephonyCallRecord
 import com.example.contactexplorer.permissions.ContactPermissions
 import com.example.contactexplorer.plugins.FeatureDescriptor
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +57,8 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     private val repository = ContactsRepository(application)
     private val dao = ExplorerDatabase.get(application).explorerDao()
     private val contactPermissions = ContactPermissions(application)
+    private val callLogRepository = TelephonyCallLogRepository(application)
+    private val speedDialRepository = SpeedDialRepository(application)
 
     private val themePreferences by lazy { ThemePreferences(getApplication()) }
     val themeModeFlow: StateFlow<ThemeMode> get() = themePreferences.themeMode
@@ -71,6 +77,10 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         val hasContactsPermission: Boolean = false,
         val canWriteContacts: Boolean = false,
         val canCallPhone: Boolean = false,
+        val hasCallLogPermission: Boolean = false,
+        val canRecordAudio: Boolean = false,
+        val canPostNotifications: Boolean = true,
+        val callLogs: List<TelephonyCallRecord> = emptyList(),
         val enabledFeatureIds: Set<String> = emptySet()
     )
 
@@ -78,7 +88,10 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         ExplorerSessionState(
             hasContactsPermission = contactPermissions.currentState().canRead,
             canWriteContacts = contactPermissions.currentState().canWrite,
-            canCallPhone = contactPermissions.currentState().canCall
+            canCallPhone = contactPermissions.currentState().canCall,
+            hasCallLogPermission = contactPermissions.currentState().canReadCallLog,
+            canRecordAudio = contactPermissions.currentState().canRecordAudio,
+            canPostNotifications = contactPermissions.currentState().canPostNotifications
         )
     )
 
@@ -152,8 +165,9 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<ExplorerUiState> = combine(
         roomVaultFlow,
         themePreferences.themeMode,
-        sessionState
-    ) { vault, themeMode, session ->
+        sessionState,
+        speedDialRepository.speedDials
+    ) { vault, themeMode, session, speedDials ->
         ExplorerUiState(
             contacts = session.contacts,
             groups = vault.groups,
@@ -173,6 +187,11 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             hasContactsPermission = session.hasContactsPermission,
             canWriteContacts = session.canWriteContacts,
             canCallPhone = session.canCallPhone,
+            hasCallLogPermission = session.hasCallLogPermission,
+            canRecordAudio = session.canRecordAudio,
+            canPostNotifications = session.canPostNotifications,
+            callLogs = session.callLogs,
+            speedDials = speedDials,
             enabledFeatureIds = session.enabledFeatureIds,
             themeMode = themeMode
         )
@@ -184,7 +203,11 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             themePreset = ThemePreset.fromThemeMode(themePreferences.themeMode.value),
             hasContactsPermission = contactPermissions.currentState().canRead,
             canWriteContacts = contactPermissions.currentState().canWrite,
-            canCallPhone = contactPermissions.currentState().canCall
+            canCallPhone = contactPermissions.currentState().canCall,
+            hasCallLogPermission = contactPermissions.currentState().canReadCallLog,
+            canRecordAudio = contactPermissions.currentState().canRecordAudio,
+            canPostNotifications = contactPermissions.currentState().canPostNotifications,
+            speedDials = speedDialRepository.loadSpeedDials()
         )
     )
 
@@ -206,6 +229,11 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     val hasContactsPermission: Boolean get() = stateSnapshot.hasContactsPermission
     val canWriteContacts: Boolean get() = stateSnapshot.canWriteContacts
     val canCallPhone: Boolean get() = stateSnapshot.canCallPhone
+    val hasCallLogPermission: Boolean get() = stateSnapshot.hasCallLogPermission
+    val canRecordAudio: Boolean get() = stateSnapshot.canRecordAudio
+    val canPostNotifications: Boolean get() = stateSnapshot.canPostNotifications
+    val callLogs: List<TelephonyCallRecord> get() = stateSnapshot.callLogs
+    val speedDials: Map<Int, SpeedDialEntry> get() = stateSnapshot.speedDials
 
     val themeMode: ThemeMode get() = stateSnapshot.themeMode
     val themePreset: ThemePreset get() = stateSnapshot.themePreset
@@ -256,8 +284,14 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 hasContactsPermission = state.canRead,
                 canWriteContacts = state.canWrite,
-                canCallPhone = state.canCall
+                canCallPhone = state.canCall,
+                hasCallLogPermission = state.canReadCallLog,
+                canRecordAudio = state.canRecordAudio,
+                canPostNotifications = state.canPostNotifications
             )
+        }
+        if (state.canReadCallLog) {
+            loadCallLogs()
         }
         if (!state.canRead) {
             sessionState.update { it.copy(contacts = emptyList(), isLoading = false) }
@@ -268,6 +302,9 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             runCatching { repository.loadContacts() }
                 .onSuccess { loaded ->
                     sessionState.update { it.copy(contacts = loaded, isLoading = false) }
+                    if (state.canReadCallLog) {
+                        loadCallLogs()
+                    }
                 }
                 .onFailure { error ->
                     sessionState.update {
@@ -278,6 +315,74 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
         }
+    }
+
+    fun loadCallLogs() {
+        if (!contactPermissions.currentState().canReadCallLog) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { callLogRepository.getCallLogs(contacts) }
+                .onSuccess { logs ->
+                    sessionState.update { it.copy(callLogs = logs, hasCallLogPermission = true) }
+                }
+                .onFailure { error ->
+                    sessionState.update { it.copy(errorMessage = "Could not load call history: ${error.localizedMessage}") }
+                }
+        }
+    }
+
+    fun deleteCallLog(callId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val success = callLogRepository.deleteCallLog(callId)
+            if (success) {
+                sessionState.update { current ->
+                    current.copy(callLogs = current.callLogs.filter { it.id != callId })
+                }
+            } else {
+                sessionState.update { it.copy(errorMessage = "Could not delete call record.") }
+            }
+        }
+    }
+
+    fun clearAllCallLogs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val success = callLogRepository.clearAllCallLogs()
+            if (success) {
+                sessionState.update { it.copy(callLogs = emptyList()) }
+            } else {
+                sessionState.update { it.copy(errorMessage = "Could not clear call history.") }
+            }
+        }
+    }
+
+    fun assignSpeedDial(
+        digit: Int,
+        contactId: String?,
+        contactName: String,
+        phoneNumber: String
+    ): Boolean {
+        val success = speedDialRepository.assignSpeedDial(digit, contactId, contactName, phoneNumber)
+        if (!success) {
+            sessionState.update { it.copy(errorMessage = "Could not assign speed dial to key $digit.") }
+        }
+        return success
+    }
+
+    fun removeSpeedDial(digit: Int): Boolean {
+        return speedDialRepository.removeSpeedDial(digit)
+    }
+
+    fun setCustomVoicemailNumber(number: String) {
+        speedDialRepository.setCustomVoicemailNumber(number)
+    }
+
+    fun clearAllSpeedDials() {
+        speedDialRepository.clearAllSpeedDials()
+    }
+
+    fun launchVoicemail() {
+        val voicemailEntry = speedDials[1]
+        val number = voicemailEntry?.phoneNumber ?: "voicemail:"
+        CallingDispatcher.launchVoicemailAction(getApplication(), number)
     }
 
     fun clearMessage() {
@@ -467,6 +572,30 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                     sessionState.update { it.copy(errorMessage = error.message ?: "Could not save contact.") }
                 }
         }
+    }
+
+    fun appendPhoneToContact(contact: Contact, newPhone: String) {
+        val clean = newPhone.trim()
+        if (clean.isBlank()) return
+        val currentPhones = if (contact.phones.isNotEmpty()) contact.phones else if (contact.phone.isNotBlank()) listOf(LabeledValue(contact.phone)) else emptyList()
+        val normalizedNew = clean.filter { it.isDigit() }
+        if (normalizedNew.isNotEmpty() && currentPhones.any { it.value.filter { c -> c.isDigit() } == normalizedNew }) {
+            sessionState.update { it.copy(errorMessage = "Number is already saved for ${contact.name}.") }
+            return
+        }
+        val updatedPhones = currentPhones + LabeledValue(clean, "Mobile", 2)
+        val draft = ContactDraft(
+            name = contact.name,
+            phone = updatedPhones.first().value,
+            email = contact.email,
+            company = contact.company,
+            address = contact.address,
+            note = contact.note,
+            phones = updatedPhones,
+            emails = contact.emails
+        )
+        save(contact.id, draft)
+        sessionState.update { it.copy(errorMessage = "Added $clean to ${contact.name}.") }
     }
 
     fun delete(contactId: String) {

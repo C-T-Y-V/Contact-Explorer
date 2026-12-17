@@ -42,13 +42,15 @@ import com.example.contactexplorer.data.LabeledValue
 @Composable
 fun ContactFormDialog(
     contact: Contact?,
+    initialPhoneNumber: String? = null,
     onDismiss: () -> Unit,
     onSave: (ContactDraft) -> Unit
 ) {
     var name by rememberSaveable(contact?.id) { mutableStateOf(contact?.name.orEmpty()) }
-    val initialPhones = remember(contact) {
+    val initialPhones = remember(contact, initialPhoneNumber) {
         if (contact != null && contact.phones.isNotEmpty()) contact.phones.toMutableStateList()
         else if (contact != null && contact.phone.isNotBlank()) mutableStateListOf(LabeledValue(contact.phone))
+        else if (!initialPhoneNumber.isNullOrBlank()) mutableStateListOf(LabeledValue(initialPhoneNumber))
         else mutableStateListOf(LabeledValue(""))
     }
     val initialEmails = remember(contact) {
