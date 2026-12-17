@@ -2,6 +2,7 @@ package com.example.contactexplorer.feature.appearance
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.example.contactexplorer.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,12 +15,12 @@ class ThemePreferences(context: Context) {
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     private fun loadThemeMode(): ThemeMode {
-        val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.OBSIDIAN_NEON.name)
+        val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.ROYAL_HAVELI.name)
         return ThemeMode.fromString(raw)
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        prefs.edit { putString(KEY_THEME_MODE, mode.name) }
         _themeMode.value = mode
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -13,6 +14,90 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import java.util.Locale
+
+@Entity(
+    tableName = "blocked_numbers",
+    indices = [Index(value = ["normalizedNumber"], unique = true)]
+)
+data class BlockedNumber(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val number: String,
+    val normalizedNumber: String,
+    val label: String = "",
+    val reason: String = "Blocked by user",
+    val blockedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "call_notes",
+    indices = [Index(value = ["phoneNumber"]), Index(value = ["contactId"])]
+)
+data class CallNote(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val contactId: String? = null,
+    val phoneNumber: String,
+    val contactName: String = "",
+    val noteText: String,
+    val tag: String = "General",
+    val createdAt: Long = System.currentTimeMillis(),
+    val callDuration: Long = 0
+)
+
+@Entity(
+    tableName = "call_recordings",
+    indices = [Index(value = ["phoneNumber"]), Index(value = ["contactId"])]
+)
+data class CallRecording(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val contactId: String? = null,
+    val phoneNumber: String,
+    val contactName: String = "",
+    val filePath: String,
+    val durationSeconds: Long = 0,
+    val fileSizeBytes: Long = 0,
+    val recordedAt: Long = System.currentTimeMillis(),
+    val label: String = "",
+    val audioSource: String = ""
+) {
+    val durationFormatted: String
+        get() {
+            val minutes = durationSeconds / 60
+            val seconds = durationSeconds % 60
+            return String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        }
+
+    val fileSizeFormatted: String
+        get() {
+            if (fileSizeBytes <= 0) return "0 B"
+            val kb = fileSizeBytes / 1024.0
+            val mb = kb / 1024.0
+            return if (mb >= 1.0) {
+                String.format(Locale.US, "%.1f MB", mb)
+            } else if (kb >= 1.0) {
+                String.format(Locale.US, "%.1f KB", kb)
+            } else {
+                "$fileSizeBytes B"
+            }
+        }
+}
+
+@Entity(
+    tableName = "call_reminders",
+    indices = [Index(value = ["phoneNumber"]), Index(value = ["reminderTimeMillis"])]
+)
+data class CallReminder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val contactId: String? = null,
+    val phoneNumber: String,
+    val contactName: String = "",
+    val reminderTimeMillis: Long,
+    val note: String = "",
+    val isCompleted: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    val isOverdue: Boolean get() = !isCompleted && System.currentTimeMillis() > reminderTimeMillis
+}
 
 @Entity(tableName = "contact_groups")
 data class ContactGroup(
@@ -175,12 +260,91 @@ interface ExplorerDao {
 
     @Query("DELETE FROM smart_group_rules WHERE id = :id")
     suspend fun deleteSmartGroup(id: Long)
+
+    // --- Blocked Numbers & Spam Filter ---
+    @Query("SELECT * FROM blocked_numbers ORDER BY blockedAt DESC")
+    fun observeBlockedNumbers(): Flow<List<BlockedNumber>>
+
+    @Query("SELECT * FROM blocked_numbers")
+    suspend fun getBlockedNumbersSync(): List<BlockedNumber>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM blocked_numbers WHERE normalizedNumber = :normalizedNumber LIMIT 1)")
+    fun observeIsBlocked(normalizedNumber: String): Flow<Boolean>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM blocked_numbers WHERE normalizedNumber = :normalizedNumber LIMIT 1)")
+    suspend fun isBlockedSync(normalizedNumber: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun blockNumber(blocked: BlockedNumber): Long
+
+    @Query("DELETE FROM blocked_numbers WHERE normalizedNumber = :normalizedNumber")
+    suspend fun unblockByNormalizedNumber(normalizedNumber: String)
+
+    @Query("DELETE FROM blocked_numbers WHERE id = :id")
+    suspend fun unblockById(id: Long)
+
+    // --- In-Call & Post-Call Notes ---
+    @Query("SELECT * FROM call_notes ORDER BY createdAt DESC")
+    fun observeCallNotes(): Flow<List<CallNote>>
+
+    @Query("SELECT * FROM call_notes WHERE phoneNumber = :phoneNumber ORDER BY createdAt DESC")
+    fun observeNotesForNumber(phoneNumber: String): Flow<List<CallNote>>
+
+    @Query("SELECT * FROM call_notes WHERE contactId = :contactId ORDER BY createdAt DESC")
+    fun observeNotesForContact(contactId: String): Flow<List<CallNote>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveCallNote(note: CallNote): Long
+
+    @Query("DELETE FROM call_notes WHERE id = :id")
+    suspend fun deleteCallNote(id: Long)
+
+    // --- Call Recordings ---
+    @Query("SELECT * FROM call_recordings ORDER BY recordedAt DESC")
+    fun observeRecordings(): Flow<List<CallRecording>>
+
+    @Query("SELECT * FROM call_recordings WHERE phoneNumber = :phoneNumber ORDER BY recordedAt DESC")
+    fun observeRecordingsForNumber(phoneNumber: String): Flow<List<CallRecording>>
+
+    @Query("SELECT * FROM call_recordings WHERE contactId = :contactId ORDER BY recordedAt DESC")
+    fun observeRecordingsForContact(contactId: String): Flow<List<CallRecording>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveRecording(recording: CallRecording): Long
+
+    @Query("UPDATE call_recordings SET label = :label WHERE id = :id")
+    suspend fun updateRecordingLabel(id: Long, label: String)
+
+    @Query("DELETE FROM call_recordings WHERE id = :id")
+    suspend fun deleteRecording(id: Long)
+
+    // --- Call Reminders & Follow-Ups ---
+    @Query("SELECT * FROM call_reminders WHERE isCompleted = 0 ORDER BY reminderTimeMillis ASC")
+    fun observePendingReminders(): Flow<List<CallReminder>>
+
+    @Query("SELECT * FROM call_reminders ORDER BY reminderTimeMillis DESC")
+    fun observeAllReminders(): Flow<List<CallReminder>>
+
+    @Query("SELECT * FROM call_reminders WHERE phoneNumber = :phoneNumber ORDER BY reminderTimeMillis DESC")
+    fun observeRemindersForNumber(phoneNumber: String): Flow<List<CallReminder>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveReminder(reminder: CallReminder): Long
+
+    @Query("UPDATE call_reminders SET isCompleted = :completed WHERE id = :id")
+    suspend fun setReminderCompleted(id: Long, completed: Boolean)
+
+    @Query("DELETE FROM call_reminders WHERE id = :id")
+    suspend fun deleteReminder(id: Long)
 }
 
 @Database(
-    entities = [ContactGroup::class, ContactGroupMembership::class, FavoriteContact::class, RecentContact::class,
-        ContactTag::class, ContactTagAssignment::class, DeletedContact::class, ContactEvent::class, SmartGroupRule::class],
-    version = 3,
+    entities = [
+        ContactGroup::class, ContactGroupMembership::class, FavoriteContact::class, RecentContact::class,
+        ContactTag::class, ContactTagAssignment::class, DeletedContact::class, ContactEvent::class, SmartGroupRule::class,
+        BlockedNumber::class, CallNote::class, CallRecording::class, CallReminder::class
+    ],
+    version = 7,
     exportSchema = true,
 )
 abstract class ExplorerDatabase : RoomDatabase() {
@@ -203,6 +367,90 @@ abstract class ExplorerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `blocked_numbers` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `number` TEXT NOT NULL,
+                        `normalizedNumber` TEXT NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `blockedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_blocked_numbers_normalizedNumber` ON `blocked_numbers` (`normalizedNumber`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `call_notes` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `contactId` TEXT,
+                        `phoneNumber` TEXT NOT NULL,
+                        `contactName` TEXT NOT NULL,
+                        `noteText` TEXT NOT NULL,
+                        `tag` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `callDuration` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_call_notes_phoneNumber` ON `call_notes` (`phoneNumber`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_call_notes_contactId` ON `call_notes` (`contactId`)")
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `call_recordings` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `contactId` TEXT,
+                        `phoneNumber` TEXT NOT NULL,
+                        `contactName` TEXT NOT NULL,
+                        `filePath` TEXT NOT NULL,
+                        `durationSeconds` INTEGER NOT NULL,
+                        `fileSizeBytes` INTEGER NOT NULL,
+                        `recordedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_call_recordings_phoneNumber` ON `call_recordings` (`phoneNumber`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_call_recordings_contactId` ON `call_recordings` (`contactId`)")
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `call_reminders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `contactId` TEXT,
+                        `phoneNumber` TEXT NOT NULL,
+                        `contactName` TEXT NOT NULL,
+                        `reminderTimeMillis` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_call_reminders_phoneNumber` ON `call_reminders` (`phoneNumber`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_call_reminders_reminderTimeMillis` ON `call_reminders` (`reminderTimeMillis`)")
+            }
+        }
+
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `call_recordings` ADD COLUMN `label` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `call_recordings` ADD COLUMN `audioSource` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile private var instance: ExplorerDatabase? = null
 
         fun get(context: Context): ExplorerDatabase = instance ?: synchronized(this) {
@@ -210,7 +458,14 @@ abstract class ExplorerDatabase : RoomDatabase() {
                 context.applicationContext,
                 ExplorerDatabase::class.java,
                 "contact-explorer.db",
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).fallbackToDestructiveMigration().build().also { instance = it }
+            ).addMigrations(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+                MIGRATION_5_6,
+                MIGRATION_6_7
+            ).fallbackToDestructiveMigration().build().also { instance = it }
         }
     }
 }

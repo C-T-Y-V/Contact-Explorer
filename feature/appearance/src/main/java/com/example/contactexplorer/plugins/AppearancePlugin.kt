@@ -12,7 +12,7 @@ class AppearancePlugin(
     private val feature = FeatureDescriptor(
         id,
         "Appearance",
-        "Multi-Preset Theme Sets: Switch seamlessly between 5 presets in real-time.",
+        "Multi-Preset Theme Sets: Switch seamlessly between 6 presets in real-time.",
         FeatureCategory.APPEARANCE
     )
     override val features = listOf(feature)

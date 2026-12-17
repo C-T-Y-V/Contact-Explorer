@@ -43,6 +43,30 @@ object CallingDispatcher {
         launchDirectCall(context, number)
     }
 
+    fun launchVoicemailAction(context: Context, number: String = "voicemail:") {
+        val clean = number.trim()
+        val uri = if (clean.startsWith("voicemail:")) {
+            Uri.parse("voicemail:")
+        } else {
+            Uri.fromParts("tel", clean, null)
+        }
+        runCatching {
+            val intent = Intent(Intent.ACTION_CALL, uri).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            runCatching {
+                val dialIntent = Intent(Intent.ACTION_DIAL, uri).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.startActivity(dialIntent)
+            }.onFailure {
+                Toast.makeText(context, "Could not start voicemail.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     fun launchSmsAction(context: Context, number: String) {
         val clean = number.trim()
         if (clean.isBlank()) return
