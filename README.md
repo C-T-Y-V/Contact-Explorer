@@ -3,62 +3,61 @@
 > **A CTYV PRODUCT** — Engineered by **Priyanshu Sharma (CTYV)**
 
 [![Android CI](https://github.com/C-T-Y-V/Contact-Explorer/actions/workflows/android-ci.yml/badge.svg)](https://github.com/C-T-Y-V/Contact-Explorer/actions/workflows/android-ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/C-T-Y-V/Contact-Explorer?label=Download%20APK&color=D9B25F)](https://github.com/C-T-Y-V/Contact-Explorer/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-blue.svg?logo=kotlin)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4.svg?logo=jetpackcompose)](https://developer.android.com/jetpack/compose)
-[![Material 3](https://img.shields.io/badge/Design-Material%203-7C3AED.svg)](https://m3.material.io/)
+[![Material 3](https://img.shields.io/badge/Design-Material%203-D9B25F.svg)](https://m3.material.io/)
 [![Room Database](https://img.shields.io/badge/Storage-Room%20SQLite-009688.svg)](https://developer.android.com/training/data-storage/room)
-[![Size](https://img.shields.io/badge/APK%20Size-4.4%20MB-success.svg)](#performance--footprint-optimization)
+[![Size](https://img.shields.io/badge/Release%20APK-5.26%20MB-success.svg)](#performance--footprint-optimization)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%7C%20No%20Internet-brightgreen.svg)](#privacy--security-first)
 [![Architecture](https://img.shields.io/badge/Architecture-Modular%20Clean%20%2B%20Plugins-orange.svg)](#architecture)
 [![License](https://img.shields.io/badge/License-MIT%20(Attribution)-blue.svg)](LICENSE)
 
-An ultra-lightweight, 100% offline, privacy-first Android address book and contacts intelligence platform. Built from the ground up with **Modern Jetpack Compose**, a **Decoupled Plugin Architecture**, and **On-Device AI Clustering** — packing enterprise-grade capabilities into an astonishing **4.4 MB footprint**.
+A **5.26 MB**, 100% offline, privacy-first Android dialer, call recorder, and intelligent contact manager. Built with **Kotlin**, **Jetpack Compose**, a **Decoupled Plugin Architecture**, and the **Royal Haveli & Marble Courtyard** design system — zero internet permissions, zero telemetry.
+
+> **[Download Latest Release APK (GitHub Releases)](https://github.com/C-T-Y-V/Contact-Explorer/releases/latest)**
 
 ---
 
 ## 🌟 Why Contact Explorer?
 
-Default phonebook apps from major OEMs are bloated (often 40 MB – 100 MB+), heavily reliant on cloud lock-in, and lack meaningful on-device intelligence.
+Default phonebook and dialer apps are often bloated (40 MB – 100 MB+), cloud-coupled, and cluttered with ads or telemetry.
 
-**Contact Explorer** was engineered to solve three core problems:
-1. **Zero Cloud Dependency & True Privacy**: Operates with **zero internet permissions**. Your contacts, notes, and call patterns never leave your phone.
-2. **On-Device AI Intelligence**: Automatically categorizes and clusters thousands of unstructured contacts into logical groups (e.g. *Colleagues, Vendors, College, Clients*) without sending a single byte to an external server.
-3. **Extreme Performance & Modular Engineering**: Evolved from an initial 29.7 MB prototype down to a blazing-fast **4.4 MB** binary with 0ms optimistic UI reactivity.
+**Contact Explorer** solves three core problems:
+1. **Zero Cloud Dependency & True Privacy**: Operates with **zero internet permissions**. Contacts, recordings, call notes, and analytics never leave your device.
+2. **Full Dialer & On-Device Call Recording**: Acts as a complete Default Phone App (`InCallService`) with a zero-glitch T9 keypad, call analytics, spam detection, call blocking, follow-up reminders, and foreground audio recording with `0.75x–2.0x` playback speed.
+3. **On-Device Intelligence & Heritage UX**: Automatically clusters contacts via offline keyword categorizer (`CategorizeKeywordsUseCase`), maps organizational connections offline (`Connection Map`), and ships in a compact **5.26 MB** R8-shrunk binary.
 
 ---
 
 ## 🚀 Key Features
 
-### 🧠 On-Device AI Auto-Categorizer & Smart Clustering
-- **Offline Keyword Discovery**: Scans contact names, companies, job titles, and notes using an offline heuristic engine to discover high-affinity clusters.
-- **1-Tap Batch Assignment**: Instantly creates and categorizes contacts into groups with a single tap.
+### 📞 Complete Dialer, T9 Keypad & Call Recording
+- **Custom In-Call Screen (`InCallService`)**: Supports answer/decline, hold/merge multi-party calls, quick-decline SMS, DTMF keypad, live call notes, and 1-tap recording (`CallRecordingService`).
+- **Quick Settings Tile & Quick Record**: Start a voice memo or call recording from anywhere via the **Record Call** Quick Settings tile or Contact Details dock.
+- **Motorola / Personal Capture Controls**: Echo-cancellation-off `VOICE_RECOGNITION` / `MIC` default capture at `96 kbps` AAC, optional **Auto-Speaker While Recording** toggle with automatic earpiece restore, and experimental `VOICE_CALL` fallback for rooted devices (see [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md)).
+- **Recordings Library & Speed Playback**: Label, filter, export, share via `FileProvider`, scrub, and listen at `0.75x`, `1.0x`, `1.25x`, `1.5x`, or `2.0x` speed.
+- **Zero-Glitch T9 Keypad & Recents**: Bounded predictive match viewport above a static bottom-anchored keypad deck, Speed Dial `1–9`, Call Analytics, Spam Shield, and Blocked Numbers manager.
+- **Android 13+ Sideload Helper**: Built-in coordinator guiding users through *Allow restricted settings* when setting a sideloaded APK as the Default Phone App.
+
+### 🎨 Royal Haveli & Marble Courtyard Design System
+- **Royal Haveli (Default Dark)**: Deep midnight slate (`#0D1016`), burnished Jaipur gold (`#D9B25F`), and peacock jade (`#4CB5A5`) with 8 deterministic heritage avatar palettes.
+- **Marble Courtyard (Light)** + **6 Additional Presets**: Udaipur marble ivory (`#FAF6EE`) & peacock indigo (`#1E3A5F`), alongside Obsidian Neon, Pitch Black, Midnight Emerald, Solar Amber, Cyber Violet, and Clean Light.
+- **4-Tab Navigation & Tools Hub**: Clean bottom bar (`Contacts | Recents | Keypad | Hub`), alphabetical A–Z fast scroller rail, and VIP Favorites strip.
+
+### 🧠 On-Device AI Clustering & Connection Map
+- **Clean Architecture Keyword Categorizer**: Automatically groups roles (e.g., *Legal & Advocates*, *Medical & Doctors*), moves already-created groups cleanly to the bottom, and includes an interactive side scroll rail.
+- **Visual Connection Map**: Traces relationships offline by shared **Company**, **Group**, **Tag**, or non-public **Work Email Domain** with an interactive constellation graph.
 - **Smart Group Rules**: Define dynamic rules (e.g., `company:Google`, `note:Vendor`) that update automatically.
 
 ### ⚡ Extreme Performance & Reactivity (0ms Optimistic UI)
 - **Instant Mutation Updates**: Favoriting, deleting, tagging, and group assignments update in **0 milliseconds** using Compose `State` tracking and optimistic state caching.
-- **Background Persistence**: Seamlessly synchronizes with Android's system `ContactsContract` and local Room DB in the background.
-
-### 📁 Visual Groups Dashboard
-- **Group Cards & Rich Preview**: Displays folder cards with live contact counts and preview avatars of member names.
-- **Ungrouped Contacts Hub**: Dedicated inbox for unorganized contacts to help maintain a clean address book.
-- **Group Merge & Batch Migration**: Merge duplicate groups and migrate members seamlessly.
-
-### 🔍 Deep Multi-Field Search Engine
-- **Fuzzy Relevance Matching**: Searches across names, phone numbers, emails, addresses, companies, notes, and user tags simultaneously.
-- **Weighted Recency & Frequency**: Contacts contacted recently or frequently rank higher naturally.
+- **Background Persistence**: Seamlessly synchronizes with Android's system `ContactsContract` and local Room DB v7 in the background.
 
 ### 🛡️ Privacy, Persistent Vault & Dual-Mode Portability
-- **Uninstall Data Retention (`android:hasFragileUserData`)**: Integrates Android's native data retention prompt so users can choose *"Keep app data"* when uninstalling, keeping their custom groups and organization safe.
-- **Standalone Local Device Vault**: 1-tap export and 1-tap restoration of all contact structures, custom groups, tags, notes, favorites, and smart rules into a portable `.cebak` / `.json` file on phone storage (Downloads/Documents).
-- **Dual-Mode Advanced Export**:
-  - **Organized Format**: Preserves groups (`CATEGORIES:` in vCard 3.0), tags (`X-TAGS:`), and favorites (`X-FAVORITE:`).
-  - **Standard / Default Format**: Clean universal vCard or CSV without extra tags for maximum compatibility with legacy phones, cars, or basic SIM/PCs.
-  - **Offline vs Online Sharing**: Save offline directly to phone storage (via Storage Access Framework) or share online via Google Drive, WhatsApp, or Email using `FileProvider` — completely offline with zero internet permissions.
-- **Selective Field Sharing**: Share only what you want (e.g., share a contact's phone number without leaking their personal notes or home address).
-- **30-Day Recycle Bin**: Safe, non-destructive deletion. Restores contacts back into the Android system address book anytime within 30 days.
-
-### 📞 Direct In-App Calling
-- Integrates `CALL_PHONE` and `Intent.ACTION_CALL` for direct 1-tap calling with graceful fallback to system dialer.
+- **Uninstall Data Retention (`android:hasFragileUserData`)**: Integrates Android's native data retention prompt so users can choose *"Keep app data"* when uninstalling, preserving custom groups, tags, and recordings metadata.
+- **Standalone Local Device Vault**: 1-tap export and 1-tap restoration of contact structures, custom groups, tags, notes, favorites, and smart rules into a portable `.cebak` / `.json` backup.
+- **Dual-Mode Advanced Export**: Export organized vCard/CSV (with `CATEGORIES:` / `X-TAGS:` / `X-FAVORITE:`) or universal standard format, plus selective field sharing and a 30-day Recycle Bin.
 
 ---
 
@@ -77,8 +76,8 @@ graph TD
         F1[feature:ai <br/> Offline Keyword Clusterer]
         F2[feature:groups <br/> Visual Dashboard & Smart Rules]
         F3[feature:search <br/> Fuzzy Multi-Field Search Engine]
-        F4[feature:calling <br/> Direct Call Actions]
-        F5[feature:appearance <br/> Obsidian Neon Theme Engine]
+        F4[feature:calling <br/> Dialer, Call Recording, Spam & T9]
+        F5[feature:appearance <br/> Royal Haveli & Marble Courtyard]
     end
 
     subgraph Core ["Core Modules (:core)"]
@@ -99,63 +98,50 @@ graph TD
 
 | Module | Responsibility |
 | :--- | :--- |
-| **`:app`** | Main application shell, Jetpack Compose UI container, ViewModel, and ProGuard configuration. |
-| **`:core:api`** | Domain models (`Contact`, `ContactDraft`, `SearchRequest`) and core repository interfaces. |
+| **`:app`** | Main application shell, Jetpack Compose UI, `InCallService`, `CallRecordingService`, Quick Settings tile, Navigation & ProGuard rules. |
+| **`:core:api`** | Domain models (`Contact`, `ContactDraft`, `SearchRequest`, `ThemeMode`, `FilterMode`) and repository contracts. |
 | **`:core:plugin-api`** | Stable extension contracts: `ContactAction`, `ToolbarAction`, `ScreenContribution`. |
 | **`:core:plugin-registry`** | Dynamic plugin lifecycle, registration validation, and feature toggle manager. |
 | **`:core:contacts`** | Android `ContactsContract` ContentResolver read/write adapter. |
-| **`:core:database`** | Room SQLite database for app-local metadata: Groups, Tags, Recycle Bin, and Event Timelines. |
-| **`:core:permissions`** | Centralized runtime permission management (`READ_CONTACTS`, `WRITE_CONTACTS`, `CALL_PHONE`). |
-| **`:feature:ai`** | On-device keyword clustering heuristics and automated categorization engine. |
+| **`:core:database`** | Room SQLite database (v7) for Groups, Tags, Recycle Bin, Recordings, Notes, Timeline & Smart Rules. |
+| **`:core:permissions`** | Centralized runtime permission & microphone access management. |
+| **`:feature:ai`** | On-device keyword clustering heuristics, Clean Arch `CategorizeKeywordsUseCase`, and duplicate detection. |
 | **`:feature:groups`** | Visual group cards, group member management, and merge pipelines. |
 | **`:feature:search`** | High-performance multi-field local search with fuzzy matching and recency weighting. |
-| **`:feature:calling`** | Direct calling engine and telecom action launchers. |
-| **`:feature:appearance`** | Theme mode controller and Obsidian Dark & Amber color system. |
+| **`:feature:calling`** | Calling engine, `CallRecordingEngine`, `CallAudioPlayer` (`0.75x–2.0x`), T9 matcher, spam engine, and Speed Dial. |
+| **`:feature:appearance`** | 8 Material 3 presets including **Royal Haveli** and **Marble Courtyard** + semantic color tokens. |
 
 ---
 
-## 📈 The Evolution: From V1 to V5
-
-The engineering journey of Contact Explorer represents a deliberate evolution in Android performance, modularity, and UX refinement:
+## 📈 The Evolution: From V1 to V7
 
 ```
 [v1.0: Monolithic Prototype] (29.7 MB)
       │
       ▼
-[v2.0: Modular Architecture] (18.2 MB) ➔ Multi-module core + feature boundaries
+[v2.0 – v3.0: Modular Clean Arch & Plugin Registry] (18.2–18.5 MB)
       │
       ▼
-[v3.0: In-Process Plugin Engine] (18.5 MB) ➔ Extensible plugin registry with dynamic feature toggles
+[v4.0 – v5.0: R8 Shrinking & Groups Overhaul] (4.4 MB)
       │
       ▼
-[v4.0: R8 Tree-Shaking & ProGuard Optimization] (4.4 MB) ➔ 76% size reduction with tailored Room keep-rules
+[v6.0 – v6.3: Direct Calling Suite, Spam Shield & Vault] (4.57 MB)
       │
       ▼
-[v5.0: Production Polish & UI Overhaul] (4.4 MB) ➔ Visual Groups Dashboard, Safe Insets, 0ms Optimistic UI
+[v7.0: Full Dialer, Call Recording, Speed Playback & Heritage UI] (5.26 MB)
 ```
-
-- **v1.0 (29.7 MB)**: Single-module MVP with basic contacts list and manual group filters.
-- **v2.0 (18.2 MB)**: Decoupled into multi-module Clean Architecture (`:core` and `:feature`). Introduced 30-day Recycle Bin and granular VCF field sharing.
-- **v3.0 (18.5 MB)**: Implemented compile-time `ExplorerPluginRegistry`. Allowed runtime enabling/disabling of individual feature modules without app restarts.
-- **v4.0 (4.4 MB)**: Enabled R8 full-mode shrinking, DEX bytecode optimization, and resource stripping (`isMinifyEnabled = true`, `isShrinkResources = true`). Tuned ProGuard rules to ensure zero reflection crashes in Room DB and Kotlin metadata.
-- **v5.0 (4.4 MB)**:
-  - Redesigned TopBar with a unified 3-dot overflow menu, eliminating header overcrowding.
-  - Implemented single-line titles with ellipsis (`...`) and click-to-expand details dialog.
-  - Added dedicated Visual Groups Dashboard (cards, member preview avatars, ungrouped manager).
-  - Integrated direct calling (`CALL_PHONE`) and 0ms optimistic UI reactivity.
-  - Full system window insets protection (`statusBarsPadding()`, `navigationBarsPadding()`).
 
 ---
 
 ## 📊 Performance & Footprint Optimization
 
-| Metric | Industry Standard (Default OEM Apps) | Contact Explorer v5.0 |
+| Metric | Industry Standard (Default OEM Apps) | Contact Explorer v7.0.0 |
 | :--- | :--- | :--- |
-| **Download Size** | 25 MB – 50 MB | **4.4 MB** (85%+ smaller) |
+| **Release Binary Size** | 25 MB – 100 MB+ | **5.26 MB** (R8 minified & shrunk) |
 | **Network Requests** | Regular telemetry & cloud sync | **0 (Zero Internet Permission)** |
 | **Local Search Latency** | 120ms – 300ms | **< 15ms** across 2,000+ contacts |
 | **Action Reflection Latency** | 200ms – 500ms (Async reload) | **0ms (Instant Optimistic UI)** |
-| **Background Memory (RAM)** | 80 MB – 150 MB | **~22 MB** |
+| **Pre-Push CI Verification** | Varies | **Global `lintDebug` (0 errors) + 76 Unit Tests** |
 
 ---
 

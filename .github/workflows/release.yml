@@ -83,11 +83,11 @@ jobs:
           - **SHA-256 Checksum:** `${{ steps.package_assets.outputs.apk_sha }}`
           - **Network Permissions:** `0 (Zero-Trust Offline Architecture)`
 
-          ### Core Architecture Highlights
-          - **Big Tech Modularization:** Segregated into 12 DAG modules across Presentation, Domain, and Data.
-          - **Unidirectional MVI State:** Atomic `ExplorerUiState` with 0ms optimistic UI rendering.
-          - **Offline Vault Engine:** High-performance vCard 3.0/4.0 dual-mode backup & restore.
-          - **Enterprise Theme Engine:** 5 dynamic Material 3 color presets with vector splash animation.
+          ### Core Architecture & v7.0.0 Highlights
+          - **Full Dialer & Call Recording:** `ExplorerInCallService`, foreground mic recording (`VOICE_RECOGNITION` / `MIC` echo-cancel-off default), Motorola Auto-Speaker mode, Quick Settings tile, and `0.75x–2.0x` variable speed playback.
+          - **Heritage Design System:** **Royal Haveli** (dark slate & Jaipur gold) and **Marble Courtyard** (Udaipur ivory & peacock indigo) alongside 6 additional Material 3 presets.
+          - **Zero-Glitch T9 Keypad & Connection Map:** Bounded T9 predictive dialpad layout, 4-tab Hub navigation, offline company/group/tag/work-domain Connection Map, and interactive Keyword Categorizer with bottom-sorting.
+          - **Big Tech Modularization:** Clean Architecture across `:core:*`, `:feature:*`, and `:app` modules with Room DB v7 and vCard 3.0/4.0 vault backup.
           EOF
 
       - name: Publish GitHub Release
