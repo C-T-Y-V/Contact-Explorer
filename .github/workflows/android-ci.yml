@@ -32,6 +32,9 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
 
+      - name: Verify Module Dependency Graphs (graphCheck)
+        run: ./gradlew graphCheck --stacktrace
+
       - name: Run Android Lint (lintDebug)
         run: ./gradlew lintDebug --stacktrace
 

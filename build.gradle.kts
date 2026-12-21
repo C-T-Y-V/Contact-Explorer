@@ -11,3 +11,5 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.ksp) apply false
 }
+
+apply(from = "gradle/module-graph.gradle.kts")

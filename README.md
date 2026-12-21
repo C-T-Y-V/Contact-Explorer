@@ -96,20 +96,22 @@ graph TD
 
 ### Modular Structure
 
-| Module | Responsibility |
-| :--- | :--- |
-| **`:app`** | Main application shell, Jetpack Compose UI, `InCallService`, `CallRecordingService`, Quick Settings tile, Navigation & ProGuard rules. |
-| **`:core:api`** | Domain models (`Contact`, `ContactDraft`, `SearchRequest`, `ThemeMode`, `FilterMode`) and repository contracts. |
-| **`:core:plugin-api`** | Stable extension contracts: `ContactAction`, `ToolbarAction`, `ScreenContribution`. |
-| **`:core:plugin-registry`** | Dynamic plugin lifecycle, registration validation, and feature toggle manager. |
-| **`:core:contacts`** | Android `ContactsContract` ContentResolver read/write adapter. |
-| **`:core:database`** | Room SQLite database (v7) for Groups, Tags, Recycle Bin, Recordings, Notes, Timeline & Smart Rules. |
-| **`:core:permissions`** | Centralized runtime permission & microphone access management. |
-| **`:feature:ai`** | On-device keyword clustering heuristics, Clean Arch `CategorizeKeywordsUseCase`, and duplicate detection. |
-| **`:feature:groups`** | Visual group cards, group member management, and merge pipelines. |
-| **`:feature:search`** | High-performance multi-field local search with fuzzy matching and recency weighting. |
-| **`:feature:calling`** | Calling engine, `CallRecordingEngine`, `CallAudioPlayer` (`0.75x–2.0x`), T9 matcher, spam engine, and Speed Dial. |
-| **`:feature:appearance`** | 8 Material 3 presets including **Royal Haveli** and **Marble Courtyard** + semantic color tokens. |
+Every module maintains its own architectural contract and auto-generated Mermaid dependency graph (`./gradlew graphUpdate` / `./gradlew graphCheck`):
+
+| Module | Layer | Responsibility | Docs & Graph |
+| :--- | :--- | :--- | :--- |
+| **`:app`** | App | Jetpack Compose UI shell, `InCallService`, `CallRecordingService`, Quick Settings tile, Navigation & ProGuard rules. | [README](app/README.md) · [Graph](app/README.md#module-dependency-graph) |
+| **`:core:api`** | Core | Immutable domain models (`Contact`, `ContactDraft`, `SearchEngine`, `ThemeMode`, `FilterMode`). | [README](core/api/README.md) · [Graph](core/api/README.md#module-dependency-graph) |
+| **`:core:plugin-api`** | Core | Extension point contracts: `ContactActionContribution`, `ToolbarActionContribution`, `ScreenContribution`, `ServiceContribution`. | [README](core/plugin-api/README.md) · [Graph](core/plugin-api/README.md#module-dependency-graph) |
+| **`:core:plugin-registry`** | Core | In-process `ExplorerPluginRegistry`, validation, dynamic feature toggling, and typed service locator. | [README](core/plugin-registry/README.md) · [Graph](core/plugin-registry/README.md#module-dependency-graph) |
+| **`:core:contacts`** | Core | Android `ContactsContract` ContentResolver adapter & RFC vCard / CSV / `.cebak` `ContactTransfer` engine. | [README](core/contacts/README.md) · [Graph](core/contacts/README.md#module-dependency-graph) |
+| **`:core:database`** | Core | Room SQLite database (`v7`) for Groups, Tags, Recycle Bin, Recordings, Notes, Timeline & Smart Rules. | [README](core/database/README.md) · [Graph](core/database/README.md#module-dependency-graph) |
+| **`:core:permissions`** | Core | Centralized non-mutating runtime permission & microphone state reader (`ContactPermissions`). | [README](core/permissions/README.md) · [Graph](core/permissions/README.md#module-dependency-graph) |
+| **`:feature:ai`** | Feature | Offline keyword clustering (`OfflineIntelligence`), Clean Arch `CategorizeKeywordsUseCase`, and duplicate detection. | [README](feature/ai/README.md) · [Graph](feature/ai/README.md#module-dependency-graph) |
+| **`:feature:groups`** | Feature | Group state logic (`GroupStateLogic`), Material 3 group dialogs, merge flows, and `BulkGroupPlugin`. | [README](feature/groups/README.md) · [Graph](feature/groups/README.md#module-dependency-graph) |
+| **`:feature:search`** | Feature | Local indexed fuzzy/alias search engine (`KotlinSearchEngine`) & `SearchFeaturePlugin`. | [README](feature/search/README.md) · [Graph](feature/search/README.md#module-dependency-graph) |
+| **`:feature:calling`** | Feature | Calling state, `CallRecordingEngine`, `CallAudioPlayer` (`0.75x–2.0x`), T9 matcher, spam shield, and Speed Dial. | [README](feature/calling/README.md) · [Graph](feature/calling/README.md#module-dependency-graph) |
+| **`:feature:appearance`** | Feature | 8 Material 3 presets including **Royal Haveli** & **Marble Courtyard** + `ExplorerSemanticColors`. | [README](feature/appearance/README.md) · [Graph](feature/appearance/README.md#module-dependency-graph) |
 
 ---
 

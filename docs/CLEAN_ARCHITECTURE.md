@@ -52,22 +52,22 @@ graph TD
 
 ## 2. Layered & Modular Architecture Matrix
 
-The codebase is organized into **12 decoupled modules** across 3 vertical layers, adhering strictly to Google's Guide to Android App Architecture:
+The codebase is organized into **12 decoupled modules** across 3 vertical layers, adhering strictly to Google's Guide to Android App Architecture (each module maintains a live verified Mermaid graph via `./gradlew graphUpdate` and `./gradlew graphCheck`):
 
-| Layer | Module | Responsibility | Dependencies | Pure Kotlin? |
+| Layer | Module | Responsibility | Direct Module Dependencies | Zero Android Kotlin Imports? |
 | :--- | :--- | :--- | :--- | :---: |
-| **Presentation** | `:app` | Application entry point, splash screen, navigation graph, Compose UI screens, and ViewModel state orchestration. | `:core:*`, `:feature:*` | No (Android / Compose) |
-| **Feature** | `:feature:search` | Weighted fuzzy search engine, prefix matcher, and contact scoring algorithm. | `:core:api`, `:core:plugin-registry` | Yes |
-| **Feature** | `:feature:ai` | Offline keyword categorizer, company clustering, and smart tagging. | `:core:api`, `:core:database`, `:core:plugin-registry` | No (Compose Dialogs) |
-| **Feature** | `:feature:appearance` | Theme engine, 5 dynamic color palettes, and Material 3 theme preferences. | `:core:api`, `:core:plugin-registry` | No (Compose / Material 3) |
-| **Feature** | `:feature:calling` | Direct telephony intent dispatcher and call log manager. | `:core:api`, `:core:database`, `:core:plugin-registry` | No (Android Intent) |
-| **Feature** | `:feature:groups` | Visual group management, smart contact tagging, and group state logic. | `:core:api`, `:core:database`, `:core:plugin-registry` | No (Compose / Material 3) |
-| **Core** | `:core:api` | Domain models (`Contact`, `LabeledValue`, `ThemeMode`), repository interfaces, and filter enums. | *None (Root module)* | **Yes (Pure Kotlin)** |
-| **Core** | `:core:contacts` | ContentProvider queries, debounced address book observer, and vCard 3.0/4.0 vault engine. | `:core:api` | No (Android ContentResolver) |
-| **Core** | `:core:database` | Room database definition, SQLite DAOs, type converters, and migration logic. | `:core:api` | No (Android Room) |
-| **Core** | `:core:permissions` | Zero-trust runtime permission checkers and rationale handlers. | `:core:api` | No (Android SDK) |
-| **Core** | `:core:plugin-api` | Extension points: `ContactAction`, `ToolbarAction`, and `ScreenContribution`. | `:core:api` | No (Compose UI contracts) |
-| **Core** | `:core:plugin-registry`| In-process plugin bus and dynamic action registry. | `:core:plugin-api` | Yes |
+| **Presentation** | [`:app`](../app/README.md) | Application entry point, splash screen, navigation graph, Compose UI screens, Telecom services, and ViewModel state orchestration. | All `:core:*` and `:feature:*` modules | No (Android / Compose) |
+| **Feature** | [`:feature:search`](../feature/search/README.md) | Weighted fuzzy search engine, prefix matcher, alias expansion, and contact scoring algorithm. | `:core:plugin-registry` *(transitive `:core:api`)* | Yes *(Android Library module)* |
+| **Feature** | [`:feature:ai`](../feature/ai/README.md) | Offline keyword categorizer (`CategorizeKeywordsUseCase`), company clustering, and duplicate detection. | `:core:api`, `:core:database`, `:core:plugin-registry` | No (Compose Dialogs) |
+| **Feature** | [`:feature:appearance`](../feature/appearance/README.md) | `ThemeEngine` with 8 Material 3 presets (Royal Haveli, Marble Courtyard, etc.), semantic tokens, and `ThemePreferences`. | `:core:api`, `:core:plugin-registry` | No (Compose / Material 3) |
+| **Feature** | [`:feature:calling`](../feature/calling/README.md) | Call state manager, `CallRecordingEngine`, `CallAudioPlayer`, T9 matcher, spam shield, and call repositories. | `:core:api`, `:core:database`, `:core:plugin-registry` | No (Android Telecom / Media) |
+| **Feature** | [`:feature:groups`](../feature/groups/README.md) | Visual group dialogs, group membership state logic, merge pipelines, and `BulkGroupPlugin`. | `:core:api`, `:core:database`, `:core:plugin-registry` | No (Compose / Material 3) |
+| **Core** | [`:core:api`](../core/api/README.md) | Domain models (`Contact`, `ContactDraft`, `LabeledValue`, `ThemeMode`), `SearchEngine` contract, and filter enums. | *None (Leaf module)* | **Yes** |
+| **Core** | [`:core:contacts`](../core/contacts/README.md) | ContentProvider queries, debounced address book observer, and vCard/CSV/JSON vault engine (`ContactTransfer`). | `:core:api` | No (Android ContentResolver) |
+| **Core** | [`:core:database`](../core/database/README.md) | Room database definition (`v7`), SQLite DAOs, 13 entities, and explicit migrations (`1..7`). | `:core:api` *(declared; zero symbols used)* | No (Android Room) |
+| **Core** | [`:core:permissions`](../core/permissions/README.md) | Zero-trust runtime permission snapshot reader (`ContactPermissions`). | *None (Leaf module)* | No (Android SDK) |
+| **Core** | [`:core:plugin-api`](../core/plugin-api/README.md) | Extension points: `ContactActionContribution`, `ToolbarActionContribution`, `ScreenContribution`, `ServiceContribution`. | `:core:api` | No (Compose UI contracts) |
+| **Core** | [`:core:plugin-registry`](../core/plugin-registry/README.md) | In-process plugin bus and validated action/service registry (`ExplorerPluginRegistry`). | `:core:plugin-api` | **Yes** |
 
 ### Invariant Rules of Modularization
 1. **No Circular Dependencies:** The dependency graph is strictly a Directed Acyclic Graph (DAG).
