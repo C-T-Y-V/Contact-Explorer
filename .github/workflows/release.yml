@@ -83,11 +83,13 @@ jobs:
           - **SHA-256 Checksum:** `${{ steps.package_assets.outputs.apk_sha }}`
           - **Network Permissions:** `0 (Zero-Trust Offline Architecture)`
 
-          ### Core Architecture & v7.0.0 Highlights
-          - **Full Dialer & Call Recording:** `ExplorerInCallService`, foreground mic recording (`VOICE_RECOGNITION` / `MIC` echo-cancel-off default), Motorola Auto-Speaker mode, Quick Settings tile, and `0.75x–2.0x` variable speed playback.
-          - **Heritage Design System:** **Royal Haveli** (dark slate & Jaipur gold) and **Marble Courtyard** (Udaipur ivory & peacock indigo) alongside 6 additional Material 3 presets.
-          - **Zero-Glitch T9 Keypad & Connection Map:** Bounded T9 predictive dialpad layout, 4-tab Hub navigation, offline company/group/tag/work-domain Connection Map, and interactive Keyword Categorizer with bottom-sorting.
-          - **Big Tech Modularization:** Clean Architecture across `:core:*`, `:feature:*`, and `:app` modules with Room DB v7 and vCard 3.0/4.0 vault backup.
+          ### Core Architecture & v7.1.0 Highlights
+          - **Clipboard Paste & Smart Matching:** 1-tap dialpad Paste (strips `tel:`, bidi marks, and wrapper text via `PhoneNumberMatcher.extractDialableNumber`) plus country-code/trunk-zero matching.
+          - **Ongoing Call Notification & Live Stopwatch:** Persistent call notification with native SystemUI chronometer, tap-to-return shortcut, direct Record/Stop/Mute/End Call actions, plus a clean `NoActionBar` In-Call screen with the live stopwatch positioned directly above the caller avatar and a distinct red Record icon.
+          - **Accurate Search, Counts & Unified Banks Clustering:** Raised contact load boundary (`10,000`), filtered orphan/duplicate group counts via `validContactIds`, fixed colon-query/stale-cache bugs in `KotlinSearchEngine`, exact short-token keyword matching, and unified **`Banks & Finance`** clustering (`bank`, `hdfc`, `sbi`, `icici`, etc.).
+          - **Smooth Keyword Categorizer:** Batched Room membership inserts on `Dispatchers.IO`, off-main-thread clustering with `0ms` optimistic card moves, and smooth pixel-based scroll rail thumb/buttons.
+          - **Automated Module Docs & Graph CI:** 12 module `README.md` contracts with auto-generated Mermaid dependency graphs enforced via `./gradlew graphCheck` in CI.
+          - **Previous Foundation (`v7.0.0`):** `ExplorerInCallService`, echo-cancel-off `VOICE_RECOGNITION`/`MIC` recording, Motorola Auto-Speaker mode, Quick Settings tile, `0.75x–2.0x` playback, Royal Haveli & Marble Courtyard themes, Room DB v7, and vCard/CSV vault backup.
           EOF
 
       - name: Publish GitHub Release
