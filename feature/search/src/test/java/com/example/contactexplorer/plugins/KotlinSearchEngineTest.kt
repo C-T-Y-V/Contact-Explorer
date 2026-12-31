@@ -133,4 +133,22 @@ class KotlinSearchEngineTest {
         val result = doSearch("zzzyyyxxxwww")
         assertTrue(result.isEmpty())
     }
+
+    @Test
+    fun testStaleCacheIsInvalidatedWhenContactContentChangesWithSameTimestamp() {
+        val original = Contact(id = "99", lookupKey = "lk99", name = "Test User", company = "OldCorp", lastModified = 0L)
+        assertEquals(1, searchEngine.search(SearchRequest("OldCorp", listOf(original))).size)
+
+        val updated = original.copy(company = "NewCorp", lastModified = 0L)
+        assertTrue(searchEngine.search(SearchRequest("OldCorp", listOf(updated))).isEmpty())
+        assertEquals(1, searchEngine.search(SearchRequest("NewCorp", listOf(updated))).size)
+    }
+
+    @Test
+    fun testEmptyFilterColonAndDuplicateIdsDoNotInflateResults() {
+        val dupList = listOf(sampleContacts.first(), sampleContacts.first())
+        assertEquals(1, searchEngine.search(SearchRequest("", dupList)).size)
+        assertTrue(doSearch("company:").isEmpty())
+        assertTrue(doSearch("10:30").isEmpty())
+    }
 }

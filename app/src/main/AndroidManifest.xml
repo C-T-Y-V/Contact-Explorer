@@ -48,7 +48,7 @@
 
         <activity
             android:name=".ui.calling.InCallActivity"
-            android:theme="@style/Theme.ContactExplorer.Starting"
+            android:theme="@style/Theme.ContactExplorer"
             android:screenOrientation="portrait"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
@@ -71,6 +71,10 @@
             android:name=".telecom.CallRecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <receiver
+            android:name=".telecom.CallNotificationActionReceiver"
+            android:exported="false" />
 
         <service
             android:name=".telecom.CallRecordTileService"

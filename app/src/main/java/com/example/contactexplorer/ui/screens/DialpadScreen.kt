@@ -7,6 +7,8 @@
 
 package com.example.contactexplorer.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.widget.Toast
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Person
@@ -74,10 +77,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import com.example.contactexplorer.data.Contact
 import com.example.contactexplorer.feature.appearance.avatarColorsFor
 import com.example.contactexplorer.feature.appearance.explorerColors
+import com.example.contactexplorer.feature.calling.PhoneNumberMatcher
 import com.example.contactexplorer.feature.calling.SpamDetectionEngine
 import com.example.contactexplorer.feature.calling.SpeedDialEntry
 import com.example.contactexplorer.feature.calling.T9Matcher
@@ -136,6 +138,7 @@ private object DialpadTonePlayer {
  * - Full 12-key tactile dialer with long-press '+' support and DTMF tones.
  * - Direct one-tap calling with permission integration.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DialpadScreen(
     contacts: List<Contact>,
@@ -161,7 +164,27 @@ fun DialpadScreen(
     var typedNumber by rememberSaveable { mutableStateOf("") }
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    val systemClipboard = remember(context) {
+        context.getSystemService(ClipboardManager::class.java)
+    }
+
+    val pasteFromClipboard: () -> Unit = {
+        val rawText = runCatching {
+            systemClipboard?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(context)
+                ?.toString()
+        }.getOrNull().orEmpty()
+        val dialable = PhoneNumberMatcher.extractDialableNumber(rawText)
+        if (dialable.isNotBlank()) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            typedNumber = dialable
+            Toast.makeText(context, "Pasted $dialable", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "No phone number found in clipboard", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // Speed Dial Dialog & Sheet States
     var showSpeedDialManagerSheet by rememberSaveable { mutableStateOf(false) }
@@ -182,11 +205,11 @@ fun DialpadScreen(
     }
 
     val exactMatchContact = remember(typedNumber, contacts) {
-        val cleanTyped = typedNumber.filter { it.isDigit() }
+        val cleanTyped = PhoneNumberMatcher.digitsOnly(typedNumber)
         if (cleanTyped.length >= 4) {
             contacts.firstOrNull { c ->
-                val primaryClean = c.primaryPhone.filter { it.isDigit() }
-                primaryClean == cleanTyped || c.phones.any { it.value.filter { d -> d.isDigit() } == cleanTyped }
+                PhoneNumberMatcher.matches(typedNumber, c.primaryPhone) ||
+                    c.phones.any { PhoneNumberMatcher.matches(typedNumber, it.value) }
             }
         } else null
     }
@@ -228,6 +251,15 @@ fun DialpadScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(horizontal = 2.dp)
                         ) {
+                            item {
+                                AssistChip(
+                                    onClick = pasteFromClipboard,
+                                    label = { Text("Paste", fontWeight = FontWeight.SemiBold) },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.ContentPaste, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                )
+                            }
                             item {
                                 AssistChip(
                                     onClick = { showSpeedDialManagerSheet = true },
@@ -468,12 +500,19 @@ fun DialpadScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(64.dp)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .combinedClickable(
+                            onClick = {
+                                if (typedNumber.isEmpty()) pasteFromClipboard()
+                            },
+                            onLongClick = pasteFromClipboard
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     if (typedNumber.isEmpty()) {
                         Text(
-                            text = "Dial a phone number…",
+                            text = "Dial a number or tap to paste…",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                         )
@@ -540,11 +579,18 @@ fun DialpadScreen(
                         item {
                             AssistChip(
                                 onClick = {
-                                    clipboardManager.setText(AnnotatedString(typedNumber))
+                                    systemClipboard?.setPrimaryClip(ClipData.newPlainText("Phone number", typedNumber))
                                     Toast.makeText(context, "Number copied to clipboard", Toast.LENGTH_SHORT).show()
                                 },
                                 label = { Text("Copy") },
                                 leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(16.dp)) }
+                            )
+                        }
+                        item {
+                            AssistChip(
+                                onClick = pasteFromClipboard,
+                                label = { Text("Paste") },
+                                leadingIcon = { Icon(Icons.Default.ContentPaste, null, Modifier.size(16.dp)) }
                             )
                         }
                         item {

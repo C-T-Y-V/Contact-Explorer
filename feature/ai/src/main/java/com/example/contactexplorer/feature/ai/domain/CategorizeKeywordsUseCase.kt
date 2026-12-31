@@ -56,8 +56,9 @@ class CategorizeKeywordsUseCase {
         memberships: List<ContactGroupMembership> = emptyList(),
         editedNamesByKeyword: Map<String, String> = emptyMap(),
         sessionGroupedKeys: Set<String> = emptySet(),
+        precomputedClusters: List<KeywordCluster>? = null,
     ): KeywordCategorizerBoard {
-        val clusters = OfflineIntelligence.detectKeywordClusters(contacts)
+        val clusters = precomputedClusters ?: OfflineIntelligence.detectKeywordClusters(contacts)
         if (clusters.isEmpty()) {
             return KeywordCategorizerBoard(emptyList(), emptyList())
         }

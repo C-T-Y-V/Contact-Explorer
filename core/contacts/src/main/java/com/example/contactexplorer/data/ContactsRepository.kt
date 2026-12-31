@@ -338,7 +338,7 @@ class ContactsRepository(private val context: Context) {
     }
 
     companion object {
-        const val DEFAULT_PAGE_LIMIT = 2000
+        const val DEFAULT_PAGE_LIMIT = 10_000
         const val DATA_BATCH_CHUNK_SIZE = 500
     }
 }

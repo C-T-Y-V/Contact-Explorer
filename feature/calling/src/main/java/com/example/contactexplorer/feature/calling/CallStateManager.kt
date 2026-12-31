@@ -48,7 +48,8 @@ data class ActiveCallState(
     val heldCall: HeldCallState? = null,
     val isConference: Boolean = false,
     val conferenceCount: Int = 0,
-    val contactId: String? = null
+    val contactId: String? = null,
+    val connectedAtMillis: Long? = null
 ) {
     val isActive: Boolean get() = state == Call.STATE_ACTIVE
     val isRinging: Boolean get() = state == Call.STATE_RINGING
@@ -160,7 +161,8 @@ object CallStateManager {
             callerName = displayName,
             contactId = resolvedContactId,
             state = call.state,
-            isIncoming = isIncoming
+            isIncoming = isIncoming,
+            connectedAtMillis = if (call.state == Call.STATE_ACTIVE) System.currentTimeMillis() else null
         )
 
         if (call.state == Call.STATE_ACTIVE) {
@@ -220,9 +222,15 @@ object CallStateManager {
     private fun updateFromCall(call: Call, newState: Int) {
         val current = _callState.value ?: return
         val isOnHold = (newState == Call.STATE_HOLDING)
+        val connectedAt = when {
+            newState == Call.STATE_ACTIVE -> current.connectedAtMillis ?: System.currentTimeMillis()
+            newState == Call.STATE_DISCONNECTED -> null
+            else -> current.connectedAtMillis
+        }
         _callState.value = current.copy(
             state = newState,
-            isOnHold = isOnHold
+            isOnHold = isOnHold,
+            connectedAtMillis = connectedAt
         )
 
         if (newState == Call.STATE_ACTIVE && timerJob == null) {
@@ -313,7 +321,8 @@ object CallStateManager {
         val current = _callState.value ?: return
         _callState.value = current.copy(
             state = Call.STATE_ACTIVE,
-            isIncoming = false
+            isIncoming = false,
+            connectedAtMillis = current.connectedAtMillis ?: System.currentTimeMillis()
         )
         startDurationTimer()
     }
@@ -430,7 +439,8 @@ object CallStateManager {
             state = Call.STATE_ACTIVE,
             durationSeconds = 0L,
             isIncoming = false,
-            isConference = false
+            isConference = false,
+            connectedAtMillis = System.currentTimeMillis()
         )
     }
 
@@ -450,7 +460,10 @@ object CallStateManager {
             scope.launch {
                 delay(2000)
                 if (isSimulation && _callState.value?.state == Call.STATE_DIALING) {
-                    _callState.value = _callState.value?.copy(state = Call.STATE_ACTIVE)
+                    _callState.value = _callState.value?.copy(
+                        state = Call.STATE_ACTIVE,
+                        connectedAtMillis = System.currentTimeMillis()
+                    )
                     startDurationTimer()
                 }
             }

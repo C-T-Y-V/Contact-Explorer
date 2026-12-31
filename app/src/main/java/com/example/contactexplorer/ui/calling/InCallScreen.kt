@@ -28,8 +28,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -52,6 +55,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapCalls
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
@@ -71,6 +75,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,9 +109,11 @@ import com.example.contactexplorer.feature.calling.RecordingState
 import com.example.contactexplorer.feature.calling.SpamDetectionEngine
 import com.example.contactexplorer.feature.calling.SpamVerdict
 import com.example.contactexplorer.permissions.ContactPermissions
+import com.example.contactexplorer.telecom.ActiveCallNotificationManager
 import com.example.contactexplorer.telecom.CallRecordingService
 import com.example.contactexplorer.ui.components.RecordingLabelDialog
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -179,7 +186,16 @@ fun InCallScreen(
     // Auto-finish activity when call disconnects
     LaunchedEffect(callState) {
         if (callState == null) {
+            ActiveCallNotificationManager.cancel(context)
             onFinishActivity()
+        }
+    }
+
+    // Keep preview notification synced when testing via Simulate Test Call (no InCallService bound)
+    val notifStateKey = callState?.copy(durationSeconds = 0L)
+    LaunchedEffect(notifStateKey, recordingState) {
+        if (CallStateManager.isSimulationMode) {
+            ActiveCallNotificationManager.update(context, callState, recordingState)
         }
     }
 
@@ -363,6 +379,36 @@ fun InCallScreen(
 
     val theater = rememberTheaterPalette()
 
+    // Live elapsed stopwatch driven from connectedAtMillis so returning from background never drifts.
+    var liveElapsedSeconds by remember(state.connectedAtMillis, state.state) {
+        val initial = if (state.isActive && state.connectedAtMillis != null) {
+            ((System.currentTimeMillis() - state.connectedAtMillis!!) / 1000L).coerceAtLeast(0L)
+        } else {
+            state.durationSeconds
+        }
+        mutableLongStateOf(initial)
+    }
+    LaunchedEffect(state.isActive, state.connectedAtMillis) {
+        if (state.isActive) {
+            val base = state.connectedAtMillis
+                ?: (System.currentTimeMillis() - state.durationSeconds * 1000L)
+            while (true) {
+                liveElapsedSeconds = ((System.currentTimeMillis() - base) / 1000L).coerceAtLeast(0L)
+                delay(1000L)
+            }
+        }
+    }
+    val liveDurationText = remember(liveElapsedSeconds) {
+        val mins = liveElapsedSeconds / 60
+        val secs = liveElapsedSeconds % 60
+        if (mins >= 60) {
+            String.format(Locale.US, "%02d:%02d:%02d", mins / 60, mins % 60, secs)
+        } else {
+            String.format(Locale.US, "%02d:%02d", mins, secs)
+        }
+    }
+    val displayCallStatus = if (state.isActive && !state.isConference) liveDurationText else state.stateLabel
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -375,7 +421,9 @@ fun InCallScreen(
                     )
                 )
             )
-            .padding(horizontal = 24.dp, vertical = 20.dp)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -386,7 +434,7 @@ fun InCallScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp),
+                    .padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -484,14 +532,6 @@ fun InCallScreen(
                         }
                     }
                 }
-
-                Text(
-                    text = state.stateLabel,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (state.isOnHold) theater.saffron else theater.accent,
-                    letterSpacing = 1.sp
-                )
             }
 
             // --- CENTER: CALLER INFO, HELD CALL BANNER, OR IN-CALL KEYPAD ---
@@ -537,6 +577,8 @@ fun InCallScreen(
                         CallerInfoView(
                             callerName = state.callerName.ifBlank { "Unknown Caller" },
                             phoneNumber = state.phoneNumber,
+                            callStatusLabel = displayCallStatus,
+                            isCallActive = state.isActive,
                             isOnHold = state.isOnHold,
                             spamVerdict = spamVerdict
                         )
@@ -706,6 +748,8 @@ private fun rememberTheaterPalette(): TheaterPalette {
 private fun CallerInfoView(
     callerName: String,
     phoneNumber: String,
+    callStatusLabel: String,
+    isCallActive: Boolean,
     isOnHold: Boolean,
     spamVerdict: SpamVerdict? = null
 ) {
@@ -714,6 +758,39 @@ private fun CallerInfoView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        // Live call stopwatch / status pill directly above the caller avatar
+        val statusColor = when {
+            isOnHold -> theater.saffron
+            isCallActive -> theater.jade
+            else -> theater.accent
+        }
+        Surface(
+            shape = CircleShape,
+            color = statusColor.copy(alpha = if (isCallActive) 0.16f else 0.10f),
+            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f)),
+            modifier = Modifier.padding(bottom = 18.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Timer,
+                    contentDescription = "Call timer",
+                    tint = statusColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = callStatusLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = statusColor,
+                    letterSpacing = 0.8.sp
+                )
+            }
+        }
+
         // Large Contact Avatar with Glow
         Surface(
             shape = CircleShape,
@@ -843,11 +920,12 @@ private fun CallActionGrid(
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             CallControlButton(
-                icon = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
+                icon = if (isRecording) Icons.Default.Stop else Icons.Default.FiberManualRecord,
                 label = if (isRecording) "Stop REC" else "Record",
                 isActive = isRecording,
                 onClick = onToggleRecord,
-                activeColor = theater.ruby
+                activeColor = theater.ruby,
+                idleIconTint = theater.ruby
             )
 
             CallControlButton(
@@ -1175,7 +1253,8 @@ private fun CallControlButton(
     label: String,
     isActive: Boolean,
     onClick: () -> Unit,
-    activeColor: Color = rememberTheaterPalette().accent
+    activeColor: Color = rememberTheaterPalette().accent,
+    idleIconTint: Color? = null
 ) {
     val theater = rememberTheaterPalette()
     Column(
@@ -1185,7 +1264,7 @@ private fun CallControlButton(
         Surface(
             shape = CircleShape,
             color = if (isActive) activeColor else theater.card,
-            contentColor = if (isActive) Color.White else theater.textPrimary,
+            contentColor = if (isActive) Color.White else (idleIconTint ?: theater.textPrimary),
             border = BorderStroke(1.dp, if (isActive) activeColor else theater.cardBorder),
             modifier = Modifier
                 .size(62.dp)

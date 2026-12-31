@@ -199,9 +199,12 @@ fun RecentCallsScreen(
         if (searchQuery.isBlank()) {
             base
         } else {
+            val q = searchQuery.trim()
+            val qDigits = PhoneNumberMatcher.digitsOnly(q)
             base.filter {
-                it.displayName.contains(searchQuery, ignoreCase = true) ||
-                it.number.contains(searchQuery)
+                it.displayName.contains(q, ignoreCase = true) ||
+                    it.number.contains(q, ignoreCase = true) ||
+                    (qDigits.isNotEmpty() && PhoneNumberMatcher.digitsOnly(it.number).contains(qDigits))
             }
         }.distinctBy { it.id }
     }

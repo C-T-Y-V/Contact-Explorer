@@ -1,7 +1,10 @@
 package com.example.contactexplorer.feature.ai
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +43,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,8 +62,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,12 +81,15 @@ import androidx.compose.ui.unit.dp
 import com.example.contactexplorer.data.Contact
 import com.example.contactexplorer.data.ContactGroup
 import com.example.contactexplorer.data.ContactGroupMembership
+import com.example.contactexplorer.data.KeywordCluster
 import com.example.contactexplorer.data.OfflineIntelligence
 import com.example.contactexplorer.feature.ai.domain.CategorizeKeywordsUseCase
 import com.example.contactexplorer.feature.ai.domain.KeywordCategorizerBoard
 import com.example.contactexplorer.feature.ai.domain.KeywordGroupStatus
 import com.example.contactexplorer.feature.ai.domain.KeywordSuggestion
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -102,28 +111,54 @@ fun KeywordCategorizerDialog(
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
-    val board = remember(
-        contacts,
-        groups,
-        memberships,
-        editedNamesByKeyword.toMap(),
-        sessionGroupedKeys
+    // Precompute expensive keyword regex clustering off the main thread once per contacts snapshot.
+    val precomputedClusters by produceState<List<KeywordCluster>?>(
+        initialValue = null,
+        key1 = contacts
     ) {
-        categorizerUseCase(
-            contacts = contacts,
-            groups = groups,
-            memberships = memberships,
-            editedNamesByKeyword = editedNamesByKeyword.toMap(),
-            sessionGroupedKeys = sessionGroupedKeys.toSet(),
-        )
+        value = withContext(Dispatchers.Default) {
+            OfflineIntelligence.detectKeywordClusters(contacts)
+        }
     }
 
-    // Custom keyword state
+    val editedNamesSnapshot = editedNamesByKeyword.toMap()
+    val board = remember(
+        precomputedClusters,
+        groups,
+        memberships,
+        editedNamesSnapshot,
+        sessionGroupedKeys
+    ) {
+        val readyClusters = precomputedClusters
+        if (readyClusters == null) {
+            KeywordCategorizerBoard(emptyList(), emptyList())
+        } else {
+            categorizerUseCase(
+                contacts = contacts,
+                groups = groups,
+                memberships = memberships,
+                editedNamesByKeyword = editedNamesSnapshot,
+                sessionGroupedKeys = sessionGroupedKeys.toSet(),
+                precomputedClusters = readyClusters,
+            )
+        }
+    }
+
+    // Custom keyword state (runs off main thread to prevent typing jank)
     var customKeyword by rememberSaveable { mutableStateOf("") }
     var customGroupName by rememberSaveable { mutableStateOf("") }
-    val customMatches = remember(customKeyword, contacts) {
-        if (customKeyword.isBlank()) emptyList()
-        else OfflineIntelligence.findContactsByKeyword(contacts, customKeyword)
+    val customMatches by produceState<List<Contact>>(
+        initialValue = emptyList(),
+        key1 = customKeyword,
+        key2 = contacts
+    ) {
+        value = if (customKeyword.isBlank()) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) {
+                OfflineIntelligence.findContactsByKeyword(contacts, customKeyword)
+            }
+        }
     }
     val selectedCustomContactIds = remember(customMatches) {
         mutableStateListOf<String>().apply { addAll(customMatches.map { it.id }) }
@@ -205,18 +240,40 @@ fun KeywordCategorizerDialog(
                 Spacer(Modifier.height(10.dp))
 
                 if (selectedTab == 0) {
-                    AutoDetectCategorizerTab(
-                        board = board,
-                        editedNamesByKeyword = editedNamesByKeyword,
-                        onGroupSuggestion = { suggestion, resolvedName, ids ->
-                            onAssign(resolvedName, ids)
-                            sessionGroupedKeys = (sessionGroupedKeys + listOf(
-                                suggestion.cluster.keyword,
-                                resolvedName.trim().lowercase()
-                            )).distinct()
-                            feedbackBanner = "Grouped ${ids.size} contacts into '$resolvedName' — moved below"
+                    if (precomputedClusters == null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(360.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                                Text(
+                                    "Scanning contacts…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                    )
+                    } else {
+                        AutoDetectCategorizerTab(
+                            board = board,
+                            editedNamesByKeyword = editedNamesByKeyword,
+                            onGroupSuggestion = { suggestion, resolvedName, ids ->
+                                // Move card optimistically in 0ms while Room commits batch insert on IO.
+                                sessionGroupedKeys = (sessionGroupedKeys + listOf(
+                                    suggestion.cluster.keyword,
+                                    resolvedName.trim().lowercase()
+                                )).distinct()
+                                feedbackBanner = "Grouped ${ids.size} contacts into '$resolvedName' — moved below"
+                                onAssign(resolvedName, ids)
+                            }
+                        )
+                    }
                 } else {
                     CustomKeywordCategorizerTab(
                         customKeyword = customKeyword,
@@ -292,6 +349,8 @@ private fun AutoDetectCategorizerTab(
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val scrollStepPx = remember(density) { with(density) { 210.dp.toPx() } }
 
     val totalItems by remember(board) {
         derivedStateOf {
@@ -300,14 +359,28 @@ private fun AutoDetectCategorizerTab(
         }
     }
 
-    val scrollFraction by remember {
+    // Continuous sub-item scroll fraction (eliminates thumb jumping across tall cards).
+    val rawScrollFraction by remember {
         derivedStateOf {
-            val total = totalItems.coerceAtLeast(1)
-            val visibleCount = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
-            val maxScrollIndex = (total - visibleCount).coerceAtLeast(1)
-            (listState.firstVisibleItemIndex.toFloat() / maxScrollIndex.toFloat()).coerceIn(0f, 1f)
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty() || info.totalItemsCount <= 1) {
+                0f
+            } else {
+                val avgItemSize = visible.sumOf { it.size }.toFloat() / visible.size.coerceAtLeast(1)
+                val estimatedTotal = avgItemSize * info.totalItemsCount
+                val viewport = (info.viewportEndOffset - info.viewportStartOffset).toFloat().coerceAtLeast(1f)
+                val maxScroll = (estimatedTotal - viewport).coerceAtLeast(1f)
+                val currentScroll = listState.firstVisibleItemIndex * avgItemSize + listState.firstVisibleItemScrollOffset
+                (currentScroll / maxScroll).coerceIn(0f, 1f)
+            }
         }
     }
+    val scrollFraction by animateFloatAsState(
+        targetValue = rawScrollFraction,
+        animationSpec = tween(durationMillis = 90),
+        label = "dialog_rail_thumb"
+    )
 
     Row(
         modifier = Modifier
@@ -403,20 +476,28 @@ private fun AutoDetectCategorizerTab(
             canScrollForward = listState.canScrollForward,
             onScrollUp = {
                 scope.launch {
-                    val prev = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)
-                    listState.animateScrollToItem(prev)
+                    listState.animateScrollBy(-scrollStepPx, animationSpec = tween(durationMillis = 220))
                 }
             },
             onScrollDown = {
                 scope.launch {
-                    val next = (listState.firstVisibleItemIndex + 1).coerceAtMost((totalItems - 1).coerceAtLeast(0))
-                    listState.animateScrollToItem(next)
+                    listState.animateScrollBy(scrollStepPx, animationSpec = tween(durationMillis = 220))
                 }
             },
             onScrubFraction = { fraction ->
                 scope.launch {
-                    val target = (fraction * (totalItems - 1)).roundToInt().coerceIn(0, (totalItems - 1).coerceAtLeast(0))
-                    listState.scrollToItem(target)
+                    val info = listState.layoutInfo
+                    val visible = info.visibleItemsInfo
+                    val count = info.totalItemsCount.coerceAtLeast(totalItems)
+                    if (visible.isNotEmpty() && count > 1) {
+                        val avgItemSize = (visible.sumOf { it.size }.toFloat() / visible.size).coerceAtLeast(1f)
+                        val viewport = (info.viewportEndOffset - info.viewportStartOffset).toFloat().coerceAtLeast(1f)
+                        val maxScroll = (avgItemSize * count - viewport).coerceAtLeast(0f)
+                        val targetPx = (fraction * maxScroll).coerceIn(0f, maxScroll)
+                        val targetIndex = (targetPx / avgItemSize).toInt().coerceIn(0, count - 1)
+                        val targetOffset = (targetPx - targetIndex * avgItemSize).roundToInt().coerceAtLeast(0)
+                        listState.scrollToItem(targetIndex, targetOffset)
+                    }
                 }
             }
         )
@@ -559,12 +640,19 @@ private fun CustomKeywordCategorizerTab(
 ) {
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val scrollFraction by remember {
+    val density = LocalDensity.current
+    val scrollStepPx = remember(density) { with(density) { 210.dp.toPx() } }
+    val rawScrollFraction by remember {
         derivedStateOf {
             if (scrollState.maxValue <= 0) 0f
             else (scrollState.value.toFloat() / scrollState.maxValue.toFloat()).coerceIn(0f, 1f)
         }
     }
+    val scrollFraction by animateFloatAsState(
+        targetValue = rawScrollFraction,
+        animationSpec = tween(durationMillis = 90),
+        label = "custom_rail_thumb"
+    )
 
     Row(
         modifier = Modifier
@@ -704,10 +792,14 @@ private fun CustomKeywordCategorizerTab(
             canScrollBackward = scrollState.canScrollBackward,
             canScrollForward = scrollState.canScrollForward,
             onScrollUp = {
-                scope.launch { scrollState.animateScrollTo((scrollState.value - 260).coerceAtLeast(0)) }
+                scope.launch {
+                    scrollState.animateScrollBy(-scrollStepPx, animationSpec = tween(durationMillis = 220))
+                }
             },
             onScrollDown = {
-                scope.launch { scrollState.animateScrollTo((scrollState.value + 260).coerceAtMost(scrollState.maxValue)) }
+                scope.launch {
+                    scrollState.animateScrollBy(scrollStepPx, animationSpec = tween(durationMillis = 220))
+                }
             },
             onScrubFraction = { fraction ->
                 scope.launch { scrollState.scrollTo((fraction * scrollState.maxValue).roundToInt()) }
@@ -757,27 +849,28 @@ private fun DialogSideScrollRail(
         var trackHeightPx by remember { mutableIntStateOf(1) }
         val thumbHeight = 36.dp
         val thumbHeightPx = with(LocalDensity.current) { thumbHeight.toPx() }
+        val latestOnScrub by rememberUpdatedState(onScrubFraction)
 
         Box(
             modifier = Modifier
                 .weight(1f)
-                .width(12.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .width(18.dp)
+                .clip(RoundedCornerShape(9.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f))
                 .onSizeChanged { trackHeightPx = it.height }
-                .pointerInput(Unit) {
+                .pointerInput(thumbHeightPx) {
                     detectTapGestures { offset ->
                         val usable = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
                         val fraction = ((offset.y - thumbHeightPx / 2f) / usable).coerceIn(0f, 1f)
-                        onScrubFraction(fraction)
+                        latestOnScrub(fraction)
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(thumbHeightPx) {
                     detectVerticalDragGestures { change, _ ->
                         change.consume()
                         val usable = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
                         val fraction = ((change.position.y - thumbHeightPx / 2f) / usable).coerceIn(0f, 1f)
-                        onScrubFraction(fraction)
+                        latestOnScrub(fraction)
                     }
                 },
             contentAlignment = Alignment.TopCenter

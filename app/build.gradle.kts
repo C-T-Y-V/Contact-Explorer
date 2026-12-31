@@ -18,8 +18,8 @@ android {
         applicationId = "com.example.contactexplorer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "7.0.0"
+        versionCode = 18
+        versionName = "7.1.0"
     }
 
     compileOptions {

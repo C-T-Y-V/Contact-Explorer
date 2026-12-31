@@ -213,6 +213,9 @@ interface ExplorerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun addMembership(membership: ContactGroupMembership)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addMemberships(memberships: List<ContactGroupMembership>)
+
     @Query("DELETE FROM contact_group_memberships WHERE groupId = :groupId")
     suspend fun clearGroupMemberships(groupId: Long)
 
@@ -233,6 +236,9 @@ interface ExplorerDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun assignTag(assignment: ContactTagAssignment)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun assignTags(assignments: List<ContactTagAssignment>)
 
     @Query("DELETE FROM contact_tag_assignments WHERE contactId = :contactId")
     suspend fun clearTagsForContact(contactId: String)

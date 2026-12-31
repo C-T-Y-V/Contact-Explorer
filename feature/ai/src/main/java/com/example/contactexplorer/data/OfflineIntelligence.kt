@@ -168,14 +168,39 @@ object OfflineIntelligence {
         contact.company.trim().takeIf(String::isNotBlank)?.let { add("company:${it.lowercase()}") }
     }
 
+    private val NON_ALNUM_REGEX = Regex("[^a-z0-9]+")
+
     fun detectKeywordClusters(contacts: List<Contact>): List<KeywordCluster> {
+        val uniqueContacts = contacts.distinctBy { it.id }
         val clusters = mutableListOf<KeywordCluster>()
-        val seenCategories = mutableSetOf<String>()
+
+        // Pre-tokenize once per contact (avoids 8xN repeated regex splits on large address books).
+        val contactTokens = uniqueContacts.map { c ->
+            val allTokens = (c.name + " " + c.company + " " + c.note)
+                .lowercase()
+                .split(NON_ALNUM_REGEX)
+                .filterTo(HashSet()) { it.isNotBlank() }
+            val nameTokens = c.name
+                .lowercase()
+                .split(NON_ALNUM_REGEX)
+                .filter { it.length >= 3 }
+                .distinct()
+            Triple(c, allTokens, nameTokens)
+        }
 
         val semanticRules = listOf(
             Pair("Legal & Advocates", listOf("adv", "advocate", "lawyer", "legal", "vakil")),
             Pair("Class & College", listOf("class", "classmate", "college", "school", "batch", "batchmate", "tuition", "coaching", "academy")),
             Pair("Medical & Doctors", listOf("dr", "doctor", "doc", "clinic", "dentist", "pharma", "hospital")),
+            Pair(
+                "Banks & Finance",
+                listOf(
+                    "bank", "banking", "banker", "finance", "financial", "loan", "insurance", "branch", "atm",
+                    "hdfc", "sbi", "icici", "axis", "kotak", "pnb", "baroda", "canara", "indusind",
+                    "idfc", "yesbank", "bandhan", "federal", "rbl", "hsbc", "citi", "citibank",
+                    "paytm", "phonepe", "bajaj", "lic"
+                )
+            ),
             Pair("Services & Home", listOf("plumber", "electrician", "carpenter", "driver", "mechanic", "maid", "cook", "painter")),
             Pair("Real Estate", listOf("flat", "broker", "dealer", "agent", "realtor", "property", "builder", "rent")),
             Pair("Gym & Fitness", listOf("gym", "fitness", "trainer", "coach", "workout", "yoga")),
@@ -183,17 +208,15 @@ object OfflineIntelligence {
             Pair("Family", listOf("mom", "dad", "mother", "father", "bhai", "sister", "brother", "chacha", "mama", "uncle", "aunty"))
         )
 
+        val clusteredIdsByRule = mutableListOf<Set<String>>()
         for ((category, keywords) in semanticRules) {
-            val matching = contacts.filter { c ->
-                val tokens = (c.name + " " + c.company + " " + c.note)
-                    .lowercase()
-                    .split(Regex("[^a-z0-9]+"))
-                    .filter(String::isNotBlank)
-                keywords.any { kw -> kw in tokens }
-            }
+            val keywordSet = keywords.toSet()
+            val matching = contactTokens
+                .filter { (_, tokens, _) -> keywordSet.any { kw -> kw in tokens } }
+                .map { it.first }
             if (matching.size >= 2) {
                 clusters.add(KeywordCluster(keywords.first(), category, matching))
-                seenCategories.add(category)
+                clusteredIdsByRule.add(matching.mapTo(HashSet()) { it.id })
             }
         }
 
@@ -203,19 +226,19 @@ object OfflineIntelligence {
             "work", "call", "test", "sim", "airtel", "jio", "phone"
         )
         val tokenMap = mutableMapOf<String, MutableList<Contact>>()
-        contacts.forEach { c ->
-            val tokens = c.name.lowercase()
-                .split(Regex("[^a-z0-9]+"))
-                .filter { it.length >= 3 && it !in stopWords }
-                .distinct()
-            tokens.forEach { t ->
-                tokenMap.getOrPut(t) { mutableListOf() }.add(c)
+        contactTokens.forEach { (c, _, nameTokens) ->
+            nameTokens.forEach { t ->
+                if (t !in stopWords) {
+                    tokenMap.getOrPut(t) { mutableListOf() }.add(c)
+                }
             }
         }
 
-        tokenMap.filter { (_, list) ->
-            list.size >= 2 && clusters.none { it.contacts.containsAll(list) }
-        }.forEach { (token, list) ->
+        tokenMap.forEach { (token, list) ->
+            if (list.size < 2) return@forEach
+            val listIds = list.mapTo(HashSet()) { it.id }
+            val fullyCovered = clusteredIdsByRule.any { it.containsAll(listIds) }
+            if (fullyCovered) return@forEach
             val prettyName = token.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
             if (clusters.none { it.suggestedCategory.equals(prettyName, ignoreCase = true) }) {
                 clusters.add(KeywordCluster(token, prettyName, list))
@@ -228,14 +251,24 @@ object OfflineIntelligence {
     fun findContactsByKeyword(contacts: List<Contact>, keyword: String): List<Contact> {
         val clean = keyword.trim().lowercase()
         if (clean.isBlank()) return emptyList()
-        return contacts.filter { c ->
-            val nameTokens = c.name.lowercase().split(Regex("[^a-z0-9]+"))
-            val companyTokens = c.company.lowercase().split(Regex("[^a-z0-9]+"))
-            val noteTokens = c.note.lowercase().split(Regex("[^a-z0-9]+"))
-            clean in nameTokens || clean in companyTokens || clean in noteTokens ||
-                c.name.contains(clean, ignoreCase = true) ||
-                c.company.contains(clean, ignoreCase = true) ||
-                c.note.contains(clean, ignoreCase = true)
+        val shortTokenOnly = clean.length <= 3 && clean.all { it.isLetterOrDigit() }
+        return contacts.distinctBy { it.id }.filter { c ->
+            val nameLower = c.name.lowercase()
+            val companyLower = c.company.lowercase()
+            val noteLower = c.note.lowercase()
+            val nameTokens = nameLower.split(NON_ALNUM_REGEX)
+            val companyTokens = companyLower.split(NON_ALNUM_REGEX)
+            val noteTokens = noteLower.split(NON_ALNUM_REGEX)
+            val exactTokenMatch = clean in nameTokens || clean in companyTokens || clean in noteTokens
+            if (shortTokenOnly) {
+                // Prevent short terms like "dr" from matching "Rajendra" or "Mahendra".
+                exactTokenMatch
+            } else {
+                exactTokenMatch ||
+                    nameLower.contains(clean) ||
+                    companyLower.contains(clean) ||
+                    noteLower.contains(clean)
+            }
         }
     }
 }

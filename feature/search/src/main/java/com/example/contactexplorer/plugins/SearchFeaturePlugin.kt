@@ -7,8 +7,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 
 private data class CachedContactIndex(
-    val contactId: String,
-    val lastModified: Long,
+    val source: Contact,
     val normalizedName: String,
     val allPhones: List<String>,
     val digitsOnlyPhones: List<String>,
@@ -21,6 +20,11 @@ private data class CachedContactIndex(
     val allTokens: Set<String>,
 )
 
+private val SEARCH_SPLIT_REGEX = Regex("[^a-z0-9]+")
+private val SEARCH_FUZZY_SPLIT_REGEX = Regex("[^a-z0-9@.+]+")
+private val SEARCH_WHITESPACE_REGEX = Regex("\\s+")
+private val KNOWN_FILTER_KEYS = setOf("name", "phone", "email", "company", "city", "address", "note", "group", "tag")
+
 class KotlinSearchEngine : SearchEngine {
     private val aliases = mapOf(
         "work" to "company", "office" to "company", "college" to "group",
@@ -32,7 +36,7 @@ class KotlinSearchEngine : SearchEngine {
 
     private fun getOrCreateIndex(contact: Contact): CachedContactIndex {
         val cached = indexCache[contact.id]
-        if (cached != null && cached.lastModified == contact.lastModified) {
+        if (cached != null && cached.source == contact) {
             return cached
         }
 
@@ -48,22 +52,21 @@ class KotlinSearchEngine : SearchEngine {
         val normNote = contact.note.lowercase()
         val city = normAddr.substringBefore(',').trim()
 
-        val nameTokens = normName.split(Regex("[^a-z0-9]+")).filter(String::isNotBlank)
+        val nameTokens = normName.split(SEARCH_SPLIT_REGEX).filter(String::isNotBlank)
         val allTokens = buildSet {
             addAll(nameTokens)
-            addAll(normComp.split(Regex("[^a-z0-9]+")).filter(String::isNotBlank))
-            addAll(normAddr.split(Regex("[^a-z0-9]+")).filter(String::isNotBlank))
-            addAll(normNote.split(Regex("[^a-z0-9]+")).filter(String::isNotBlank))
+            addAll(normComp.split(SEARCH_SPLIT_REGEX).filter(String::isNotBlank))
+            addAll(normAddr.split(SEARCH_SPLIT_REGEX).filter(String::isNotBlank))
+            addAll(normNote.split(SEARCH_SPLIT_REGEX).filter(String::isNotBlank))
             addAll(digitsOnly)
             emails.forEach { e ->
                 add(e)
-                addAll(e.split(Regex("[^a-z0-9]+")).filter(String::isNotBlank))
+                addAll(e.split(SEARCH_SPLIT_REGEX).filter(String::isNotBlank))
             }
         }
 
         val index = CachedContactIndex(
-            contactId = contact.id,
-            lastModified = contact.lastModified,
+            source = contact,
             normalizedName = normName,
             allPhones = phones,
             digitsOnlyPhones = digitsOnly,
@@ -80,16 +83,26 @@ class KotlinSearchEngine : SearchEngine {
     }
 
     override fun search(request: SearchRequest): List<Contact> {
-        val tokens = request.query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
-        if (tokens.isEmpty()) return request.contacts
+        val uniqueContacts = request.contacts.distinctBy { it.id }
+        val tokens = request.query.trim().split(SEARCH_WHITESPACE_REGEX).filter(String::isNotBlank)
+        if (tokens.isEmpty()) return uniqueContacts
 
-        val filters = tokens.mapNotNull { token ->
+        val filters = mutableListOf<Pair<String, String>>()
+        val free = mutableListOf<String>()
+        for (token in tokens) {
             val split = token.split(':', limit = 2)
-            if (split.size == 2 && split[1].isNotBlank()) (aliases[split[0].lowercase()] ?: split[0].lowercase()) to split[1].lowercase() else null
+            val resolvedKey = if (split.size == 2) {
+                val rawKey = split[0].lowercase()
+                aliases[rawKey] ?: rawKey
+            } else null
+            if (resolvedKey != null && resolvedKey in KNOWN_FILTER_KEYS && split[1].isNotBlank()) {
+                filters.add(resolvedKey to split[1].lowercase())
+            } else {
+                free.add(token.lowercase())
+            }
         }
-        val free = tokens.filterNot { it.contains(':') }.map { it.lowercase() }
 
-        return request.contacts.mapNotNull { contact ->
+        return uniqueContacts.mapNotNull { contact ->
             val idx = getOrCreateIndex(contact)
             val groups = request.groupNames[contact.id].orEmpty().map { it.lowercase() }
             val tags = request.tagNames[contact.id].orEmpty().map { it.lowercase() }
@@ -173,7 +186,7 @@ class KotlinSearchEngine : SearchEngine {
         if (field.contains(query)) return 80
         if (query.length < 4) return 0
 
-        val tokens = field.split(Regex("[^a-z0-9@.+]+"))
+        val tokens = field.split(SEARCH_FUZZY_SPLIT_REGEX)
         return tokens.maxOfOrNull { candidate ->
             val distance = editDistance(query, candidate)
             if (distance <= max(1, query.length / 4)) 55 - distance * 10 else 0

@@ -17,6 +17,7 @@ import com.example.contactexplorer.data.ContactEvent
 import com.example.contactexplorer.data.ContactsRepository
 import com.example.contactexplorer.data.ExplorerDatabase
 import com.example.contactexplorer.feature.calling.BlockedNumberRepository
+import com.example.contactexplorer.feature.calling.CallRecordingEngine
 import com.example.contactexplorer.feature.calling.CallStateManager
 import com.example.contactexplorer.feature.calling.PhoneNumberMatcher
 import com.example.contactexplorer.ui.calling.InCallActivity
@@ -24,6 +25,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -39,6 +42,24 @@ class ExplorerInCallService : InCallService() {
         super.onCreate()
         CallStateManager.setInCallService(this)
         contactsRepository = ContactsRepository(applicationContext)
+
+        serviceScope.launch {
+            combine(
+                CallStateManager.callState,
+                CallRecordingEngine.recordingState
+            ) { callState, recordingState ->
+                // Ignore per-second duration ticks since SystemUI chronometer ticks natively.
+                callState?.copy(durationSeconds = 0L) to recordingState
+            }
+                .distinctUntilChanged()
+                .collect { (normalizedState, recordingState) ->
+                    ActiveCallNotificationManager.update(
+                        context = applicationContext,
+                        callState = if (normalizedState == null) null else CallStateManager.callState.value,
+                        recordingState = recordingState
+                    )
+                }
+        }
     }
 
     override fun onCallAdded(call: Call) {
@@ -99,6 +120,7 @@ class ExplorerInCallService : InCallService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        ActiveCallNotificationManager.cancel(applicationContext)
         CallStateManager.setInCallService(null)
         serviceScope.cancel()
     }

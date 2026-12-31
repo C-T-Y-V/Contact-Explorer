@@ -267,52 +267,83 @@ fun ContactListScreen(
         vm.setActiveFilter(FilterMode.ALL)
     }
 
-    // Filter contacts for the active Contacts sub-mode
-    val sectionContacts = when {
-        section != Section.ALL -> vm.contacts
-        contactsSubMode == ContactsSubMode.FAVORITES -> vm.contacts.filter { it.id in vm.favorites }
-        contactsSubMode == ContactsSubMode.GROUPS -> when (groupFilter) {
-            null -> emptyList()
-            -1L -> vm.contacts.filter { c -> vm.memberships.none { it.contactId == c.id } }
-            -2L -> vm.contacts.filter { it.id in vm.favorites }
-            else -> vm.contacts.filter { contact ->
-                vm.memberships.any { it.contactId == contact.id && it.groupId == groupFilter }
+    // Pre-index contacts, groups, memberships, and tags in O(N + M) for accurate counts & smooth UI
+    val contactsById = remember(vm.contacts) { vm.contacts.associateBy { it.id } }
+    val validContactIds = remember(contactsById) { contactsById.keys }
+    val groupById = remember(vm.groups) { vm.groups.associateBy { it.id } }
+    val tagById = remember(vm.tags) { vm.tags.associateBy { it.id } }
+    val assignedContactIds = remember(vm.memberships) {
+        vm.memberships.mapTo(HashSet()) { it.contactId }
+    }
+    val membersByGroupId = remember(vm.memberships, contactsById) {
+        vm.memberships
+            .groupBy { it.groupId }
+            .mapValues { (_, links) ->
+                links.mapNotNull { contactsById[it.contactId] }.distinctBy { it.id }
             }
-        }
-        else -> vm.contacts
+    }
+    val ungroupedContacts = remember(vm.contacts, assignedContactIds) {
+        vm.contacts.filter { it.id !in assignedContactIds }
+    }
+    val groupCounts = remember(vm.groups, vm.memberships, validContactIds) {
+        GroupStateLogic.computeGroupCounts(vm.groups, vm.memberships, validContactIds)
+    }
+    val displayedGroups = remember(vm.groups, search) {
+        if (search.isBlank()) vm.groups
+        else vm.groups.filter { it.name.contains(search, ignoreCase = true) }
     }
 
-    val groupNames = remember(vm.memberships, vm.groups) {
-        vm.memberships.groupBy { it.contactId }.mapValues { (_, links) ->
-            links.mapNotNull { link -> vm.groups.find { it.id == link.groupId }?.name }
+    // Filter contacts for the active Contacts sub-mode
+    val sectionContacts = remember(section, contactsSubMode, groupFilter, vm.contacts, vm.favorites, ungroupedContacts, membersByGroupId) {
+        when {
+            section != Section.ALL -> vm.contacts
+            contactsSubMode == ContactsSubMode.FAVORITES -> vm.contacts.filter { it.id in vm.favorites }
+            contactsSubMode == ContactsSubMode.GROUPS -> when (groupFilter) {
+                null -> emptyList()
+                -1L -> ungroupedContacts
+                -2L -> vm.contacts.filter { it.id in vm.favorites }
+                else -> membersByGroupId[groupFilter].orEmpty()
+            }
+            else -> vm.contacts
         }
     }
-    val tagNames = remember(vm.tagAssignments, vm.tags) {
-        vm.tagAssignments.groupBy { it.contactId }.mapValues { (_, links) ->
-            links.mapNotNull { link -> vm.tags.find { it.id == link.tagId }?.name }
+
+    val groupNames = remember(vm.memberships, groupById) {
+        vm.memberships.groupBy { it.contactId }.mapValues { (_, links) ->
+            links.mapNotNull { link -> groupById[link.groupId]?.name }
         }
+    }
+    val tagNames = remember(vm.tagAssignments, tagById) {
+        vm.tagAssignments.groupBy { it.contactId }.mapValues { (_, links) ->
+            links.mapNotNull { link -> tagById[link.tagId]?.name }
+        }
+    }
+    val recencyMap = remember(vm.recentIds) {
+        vm.recentIds.mapIndexed { index, id -> id to (vm.recentIds.size - index) }.toMap()
     }
 
     val searchEngine = remember { KotlinSearchEngine() }
-    val searchedContacts = searchEngine.search(
-        SearchRequest(
-            query = search,
-            contacts = sectionContacts,
-            groupNames = groupNames,
-            tagNames = tagNames,
-            favorites = vm.favorites,
-            recency = vm.recentIds.mapIndexed { index, id -> id to (vm.recentIds.size - index) }.toMap(),
+    val searchedContacts = remember(search, sectionContacts, groupNames, tagNames, vm.favorites, recencyMap) {
+        searchEngine.search(
+            SearchRequest(
+                query = search,
+                contacts = sectionContacts,
+                groupNames = groupNames,
+                tagNames = tagNames,
+                favorites = vm.favorites,
+                recency = recencyMap,
+            )
         )
-    )
+    }
 
-    val contacts = searchedContacts.let { filtered ->
+    val contacts = remember(searchedContacts, sort, search) {
         when (sort) {
-            SortMode.RELEVANCE -> if (search.isBlank()) filtered.sortedBy { it.name.lowercase() } else filtered
-            SortMode.NAME_ASC -> filtered.sortedBy { it.name.lowercase() }
-            SortMode.NAME_DESC -> filtered.sortedByDescending { it.name.lowercase() }
-            SortMode.MODIFIED -> filtered.sortedByDescending { it.lastModified }
-            SortMode.MOST_CONTACTED -> filtered.sortedByDescending { it.timesContacted }
-            SortMode.LEAST_CONTACTED -> filtered.sortedBy { it.timesContacted }
+            SortMode.RELEVANCE -> if (search.isBlank()) searchedContacts.sortedBy { it.name.lowercase() } else searchedContacts
+            SortMode.NAME_ASC -> searchedContacts.sortedBy { it.name.lowercase() }
+            SortMode.NAME_DESC -> searchedContacts.sortedByDescending { it.name.lowercase() }
+            SortMode.MODIFIED -> searchedContacts.sortedByDescending { it.lastModified }
+            SortMode.MOST_CONTACTED -> searchedContacts.sortedByDescending { it.timesContacted }
+            SortMode.LEAST_CONTACTED -> searchedContacts.sortedBy { it.timesContacted }
         }
     }
 
@@ -397,7 +428,7 @@ fun ContactListScreen(
                             }
                         }
                         val subtitleText = when {
-                            section == Section.ALL && contactsSubMode == ContactsSubMode.GROUPS && groupFilter == null -> "${vm.groups.size} groups"
+                            section == Section.ALL && contactsSubMode == ContactsSubMode.GROUPS && groupFilter == null -> "${displayedGroups.size} groups"
                             section == Section.ALL -> "${contacts.size} contacts"
                             section == Section.RECENT -> if (vm.hasCallLogPermission) "${vm.callLogs.size} calls" else "Call history"
                             section == Section.TOOLS -> "Privacy · Recordings · Intelligence"
@@ -890,9 +921,6 @@ fun ContactListScreen(
                         }
 
                         if (contactsSubMode == ContactsSubMode.GROUPS && groupFilter == null) {
-                            val ungroupedContacts = vm.contacts.filter { c -> vm.memberships.none { it.contactId == c.id } }
-                            val displayedGroups = if (search.isBlank()) vm.groups else vm.groups.filter { it.name.contains(search, ignoreCase = true) }
-
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -960,7 +988,7 @@ fun ContactListScreen(
                                     }
                                 } else {
                                     items(displayedGroups, key = { it.id }) { group ->
-                                        val members = vm.contacts.filter { c -> vm.memberships.any { it.contactId == c.id && it.groupId == group.id } }
+                                        val members = membersByGroupId[group.id].orEmpty()
                                         GroupCard(
                                             group = group,
                                             count = members.size,
@@ -1195,10 +1223,6 @@ fun ContactListScreen(
                 numberForExistingContact = null
             }
         )
-    }
-
-    val groupCounts = remember(vm.groups, vm.memberships) {
-        GroupStateLogic.computeGroupCounts(vm.groups, vm.memberships)
     }
 
     if (showGroupManager) {

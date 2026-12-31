@@ -101,8 +101,23 @@ class CallStateManagerTest {
         assertEquals(2, merged?.conferenceCount)
         assertEquals("Conference Call (2 lines)", merged?.stateLabel)
         assertFalse(merged?.hasHeldCall ?: true)
+        assertNotNull(merged?.connectedAtMillis)
 
         // Clean up
+        CallStateManager.endSimulation()
+    }
+
+    @Test
+    fun `connectedAtMillis is null while ringing or dialing and set on answer`() {
+        CallStateManager.simulateTestCall("Incoming Caller", "+91 98765 00001", isIncoming = true)
+        val ringing = CallStateManager.callState.value
+        assertEquals(null, ringing?.connectedAtMillis)
+
+        CallStateManager.answer()
+        val active = CallStateManager.callState.value
+        assertNotNull(active?.connectedAtMillis)
+        assertTrue(active?.isActive == true)
+
         CallStateManager.endSimulation()
     }
 }

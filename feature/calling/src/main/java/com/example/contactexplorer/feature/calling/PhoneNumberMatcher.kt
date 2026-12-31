@@ -28,4 +28,37 @@ object PhoneNumberMatcher {
         val bCore = b.trimStart('0')
         return aCore.length >= 7 && bCore.length >= 7 && (aCore.endsWith(bCore) || bCore.endsWith(aCore))
     }
+
+    /**
+     * Extracts a clean dialable string from arbitrary clipboard text (e.g. `tel:+91 98765-43210`,
+     * copied WhatsApp/SMS numbers with directional marks, or wrapped prose containing a number).
+     * Returns empty string when no dialable digits, `*`, or `#` exist.
+     */
+    fun extractDialableNumber(raw: String): String {
+        val cleaned = raw
+            .trim()
+            .removePrefix("tel:")
+            .removePrefix("TEL:")
+            .replace(Regex("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069\\u00A0]"), "")
+
+        val sb = StringBuilder(cleaned.length)
+        var hasDialableCore = false
+        for (ch in cleaned) {
+            when {
+                ch.isDigit() || ch == '*' || ch == '#' -> {
+                    sb.append(ch)
+                    hasDialableCore = true
+                }
+                ch == '+' -> {
+                    if (sb.isEmpty() || sb.last() == ',' || sb.last() == ';') {
+                        sb.append(ch)
+                    }
+                }
+                ch == ',' || ch == ';' -> {
+                    if (hasDialableCore) sb.append(ch)
+                }
+            }
+        }
+        return if (hasDialableCore) sb.toString() else ""
+    }
 }

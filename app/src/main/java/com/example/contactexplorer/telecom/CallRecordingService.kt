@@ -52,6 +52,7 @@ class CallRecordingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tickerObserverJob: Job? = null
     private var isStopping = false
+    private var speakerAutoEnabledByService = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -113,6 +114,11 @@ class CallRecordingService : Service() {
                 CallRecordingEngine.externalStopHandler = {
                     stopAndPersist()
                 }
+                val activeCall = CallStateManager.callState.value
+                if (activeCall != null && !activeCall.isSpeakerOn && CallRecordingEngine.isAutoSpeakerOnRecord(applicationContext)) {
+                    CallStateManager.setSpeaker(true)
+                    speakerAutoEnabledByService = true
+                }
                 startObservingState()
             }
             is RecordingStartResult.AlreadyRecording -> {
@@ -148,6 +154,10 @@ class CallRecordingService : Service() {
         CallRecordingEngine.externalStopHandler = null
 
         val recording = CallRecordingEngine.stopRecording()
+        if (speakerAutoEnabledByService) {
+            CallStateManager.setSpeaker(false)
+            speakerAutoEnabledByService = false
+        }
         if (recording == null) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()

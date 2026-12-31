@@ -815,22 +815,25 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun mergeGroups(targetGroupId: Long, sourceGroupIds: List<Long>) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val target = groups.firstOrNull { it.id == targetGroupId } ?: return@launch
             val sources = groups.filter { it.id in sourceGroupIds && it.id != targetGroupId }
             if (sources.isEmpty()) return@launch
 
-            val existingTargetMembers = memberships.filter { it.groupId == targetGroupId }.map { it.contactId }.toSet()
-            var transferredCount = 0
+            val existingTargetMembers = memberships
+                .filter { it.groupId == targetGroupId }
+                .mapTo(HashSet()) { it.contactId }
+            val newMemberships = sources
+                .flatMap { source -> memberships.filter { it.groupId == source.id } }
+                .map { it.contactId }
+                .filter { it !in existingTargetMembers }
+                .distinct()
+                .map { ContactGroupMembership(it, targetGroupId) }
 
+            if (newMemberships.isNotEmpty()) {
+                dao.addMemberships(newMemberships)
+            }
             sources.forEach { source ->
-                val sourceMembers = memberships.filter { it.groupId == source.id }
-                sourceMembers.forEach { sm ->
-                    if (sm.contactId !in existingTargetMembers) {
-                        dao.addMembership(ContactGroupMembership(sm.contactId, targetGroupId))
-                        transferredCount++
-                    }
-                }
                 dao.clearGroupMemberships(source.id)
                 dao.deleteGroup(source.id)
             }
@@ -842,26 +845,25 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     fun createGroupAndAssign(groupName: String, contactIds: List<String>) {
         val clean = groupName.trim()
-        if (clean.isEmpty() || contactIds.isEmpty()) return
-        viewModelScope.launch {
+        val uniqueIds = contactIds.distinct()
+        if (clean.isEmpty() || uniqueIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
             val existing = groups.firstOrNull { it.name.equals(clean, ignoreCase = true) }
             val groupId = existing?.id ?: dao.createGroup(ContactGroup(name = clean))
-            contactIds.forEach { cId ->
-                dao.addMembership(ContactGroupMembership(cId, groupId))
-            }
-            recordEvent(null, clean, "GROUPED", "Categorized ${contactIds.size} contacts into '$clean'.")
-            sessionState.update { it.copy(errorMessage = "Assigned ${contactIds.size} contacts to '$clean'.") }
+            dao.addMemberships(uniqueIds.map { ContactGroupMembership(it, groupId) })
+            recordEvent(null, clean, "GROUPED", "Categorized ${uniqueIds.size} contacts into '$clean'.")
+            sessionState.update { it.copy(errorMessage = "Assigned ${uniqueIds.size} contacts to '$clean'.") }
         }
     }
 
     fun addContactsToGroup(groupId: Long, contactIds: List<String>) {
-        viewModelScope.launch {
+        val uniqueIds = contactIds.distinct()
+        if (uniqueIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
             val grp = groups.firstOrNull { it.id == groupId }
-            contactIds.forEach { cId ->
-                dao.addMembership(ContactGroupMembership(cId, groupId))
-            }
-            recordEvent(null, grp?.name ?: "Group", "GROUPED", "Added ${contactIds.size} contacts to group.")
-            sessionState.update { it.copy(errorMessage = "Added ${contactIds.size} contacts to ${grp?.name ?: "group"}.") }
+            dao.addMemberships(uniqueIds.map { ContactGroupMembership(it, groupId) })
+            recordEvent(null, grp?.name ?: "Group", "GROUPED", "Added ${uniqueIds.size} contacts to group.")
+            sessionState.update { it.copy(errorMessage = "Added ${uniqueIds.size} contacts to ${grp?.name ?: "group"}.") }
         }
     }
 
@@ -885,7 +887,11 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun addTagToContacts(contactIds: List<String>, tagId: Long) {
-        viewModelScope.launch { contactIds.forEach { dao.assignTag(ContactTagAssignment(it, tagId)) } }
+        val uniqueIds = contactIds.distinct()
+        if (uniqueIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.assignTags(uniqueIds.map { ContactTagAssignment(it, tagId) })
+        }
     }
 
     fun removeTag(contactId: String, tagId: Long) {
